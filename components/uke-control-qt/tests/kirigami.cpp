@@ -348,18 +348,23 @@ private slots:
     const auto show = QJsonDocument::fromJson(R"({
       "schema":"org.uke.control.report.show.v1","partial":true,
       "collection":{"kernel_release":"7.3.7-22-unstable","elapsed_ms":140,"data_bytes":4096},
-      "observed":{"usb_device_entries":3,"graphics_driver":"/home/private/device"},
-      "component_status":{"kernel":"collected","firmware.json":"failed","display-kms.json":"bounded"}
+      "observed":{"usb_device_entries":3,"graphics_driver":"/home/private/device",
+        "kwin_version":"6.7.2.leaktest","mesa_version":"leaktest","usb_interface_entries":"leaktest",
+        "display_compression_policy":"leaktest","software_rendering":"leaktest","ssid":"leaktest"},
+      "component_status":{"kernel":"collected","firmware.json":"failed","display-kms.json":"bounded",
+        "leaktest":"failed"}
     })").object();
     const auto comparison = QJsonDocument::fromJson(R"({
       "schema":"org.uke.control.report.compare.v1","before_partial":true,"after_partial":false,
       "changes":[{"field":"usb_device_entries","before":2,"after":3},
-                 {"field":"private_path","before":"some-private-key","after":"other-private-key"}],
+                 {"field":"private_path","before":"some-private-key","after":"other-private-key"},
+                 {"field":"graphics_driver","before":"leaktest","after":"qualcomm"}],
       "unavailable_fields":[{"field":"kwin_version","before":null,"after":"6.8.3"}],
       "collection_comparison":{"before_log_available":true,"after_log_available":true,
         "changes":[{"component":"firmware.json","before":"failed","after":"collected","change":"recovery"}],
         "missing_outcomes":[{"component":"hardware-variant.json","before":"not_recorded","after":"collected"}],
-        "persistent_issues":[{"component":"journal-kde","status":"bounded"}]}
+        "persistent_issues":[{"component":"journal-kde","status":"bounded"},
+                             {"component":"leaktest","status":"bounded"}]}
     })").object();
     auto saved = fixture;
     saved.results["report.local.show"] = QJsonObject{{"data", show}};
@@ -397,6 +402,7 @@ private slots:
     QVERIFY(summaryBytes.contains("7.3.7-22-unstable"));
     QVERIFY(!summaryBytes.contains(i18n("Journal start").toUtf8()));
     QVERIFY(!summaryBytes.contains("/home/private"));
+    QVERIFY(!summaryBytes.contains("leaktest"));
     const auto ownerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ReadUser | QFileDevice::WriteUser;
     QCOMPARE(summaryFile.permissions(), ownerOnly);
     settings.inspectLocalReport(before, after);
@@ -415,6 +421,8 @@ private slots:
     QCOMPARE(comparisonFile.permissions(), ownerOnly);
     QVERIFY(comparisonBytes.contains("firmware.json"));
     QVERIFY(!comparisonBytes.contains("private-key"));
+    QVERIFY(!comparisonBytes.contains("leaktest"));
+    QVERIFY(comparisonBytes.contains("qualcomm"));
     settings.inspectLocalReport(QStringLiteral("https://example.invalid/report"), after);
     QVERIFY(!settings.saveLocalReportSummary(exportUrl));
     QVERIFY(summaryFile.seek(0));
@@ -441,8 +449,10 @@ private slots:
     const auto endLabel = i18n("Journal end");
     QVERIFY(recent.contains(startLabel));
     QVERIFY(recent.contains(endLabel));
-    QVERIFY(recent.contains(QLocale().toString(QDateTime::fromMSecsSinceEpoch(1759999988125), QLocale::LongFormat)));
-    QVERIFY(recent.contains(QLocale().toString(QDateTime::fromMSecsSinceEpoch(1760000000125), QLocale::LongFormat)));
+    QVERIFY(!recent.contains(QLocale().toString(QDateTime::fromMSecsSinceEpoch(1759999988125), QLocale::LongFormat)));
+    QVERIFY(!recent.contains(QLocale().toString(QDateTime::fromMSecsSinceEpoch(1760000000125), QLocale::LongFormat)));
+    QVERIFY(recent.contains(i18n("%1 ms", QLocale().toString(-12000))));
+    QVERIFY(recent.contains(i18n("%1 ms", QLocale().toString(0))));
     const auto wrongDate = summarize(1760000001125000);
     QVERIFY(!wrongDate.isEmpty());
     QVERIFY(!wrongDate.contains(startLabel));

@@ -9,6 +9,7 @@
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QtConcurrentRun>
 
 namespace uq {
@@ -22,14 +23,30 @@ void addSection(QVariantList &sections, const QString &key, const QString &title
   if (!rows.isEmpty()) sections << QVariantMap{{"key", key}, {"title", title}, {"rows", rows}};
 }
 
-QString valueText(const QJsonValue &value) {
-  static const QRegularExpression token(
-      QRegularExpression::anchoredPattern(QStringLiteral("[a-zA-Z0-9._+() -]{1,120}")));
-  if (value.isBool()) return value.toBool() ? i18n("Yes") : i18n("No");
-  const auto number = value.toInteger(-1);
-  if (number >= 0) return QLocale().toString(number);
+QString valueText(const QString &field, const QJsonValue &value) {
+  // A syntactically harmless string can still be an SSID or a machine ID.
+  // Validate each value against the collector's vocabulary before sharing.
+  static const QRegularExpression version(
+      QRegularExpression::anchoredPattern(R"([0-9]{1,3}(?:\.[0-9]{1,3}){1,2})"));
+  static const QRegularExpression release(QRegularExpression::anchoredPattern(
+      R"([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(?:-[0-9]{1,6}(?:-(?:unstable|senemos(?:-development)?)|\.fc[0-9]{2}\.(?:aarch64|x86_64))?)?)"));
+  static const QSet<QString> drivers{"swrast", "softpipe", "llvmpipe", "qualcomm", "intel", "radeonsi",
+                                     "nvidia", "nouveau", "panfrost", "lima", "virgl", "vmware"};
   const auto label = value.toString();
-  if (token.match(label).hasMatch()) return label;
+  if (field == "kwin_version" || field == "mesa_version") {
+    if (version.match(label).hasMatch()) return label;
+  } else if (field == "kernel_release") {
+    if (release.match(label).hasMatch()) return label;
+  } else if (field == "graphics_driver") {
+    if (drivers.contains(label)) return label;
+  } else if (field == "display_compression_policy") {
+    if (label == "off" || label == "on" || label == "auto") return label;
+  } else if (field == "software_rendering" || field == "display_stream_compression_active") {
+    if (value.isBool()) return value.toBool() ? i18n("Yes") : i18n("No");
+  } else {
+    const auto number = value.toInteger(-1);
+    if (number >= 0) return QLocale().toString(number);
+  }
   return i18n("Not reported");
 }
 
@@ -56,10 +73,25 @@ QString collectorStatus(const QString &value) {
 }
 
 QString componentName(const QJsonValue &value) {
-  static const QRegularExpression identifier(
-      QRegularExpression::anchoredPattern(QStringLiteral("[a-z][a-z0-9._-]{0,63}")));
+  // Match the fixed component_names() in Uke Control. Never copy arbitrary
+  // keys from a locally supplied collection or comparison into the clipboard.
+  static const QSet<QString> names{
+      "journal-kde", "graphics-stack.json", "ufs-health", "wake.json", "partitions.json",
+      "device-status.log", "firmware.json", "hardware.json", "hardware-variant.json",
+      "usb-topology.json", "display-profiles.json", "display-compression.json", "display-kms.json",
+      "kernel", "kernel-messages", "journal-boot", "journal-previous", "failed-units", "services",
+      "processes", "proportional-memory", "gpu-time-before", "resource-sample", "cpu-sample",
+      "process-sample", "gpu-time-after", "gpu-frequency", "cpu-frequencies", "cgroup-memory",
+      "boot-time", "boot-critical-chain", "boot-history", "unit-overrides", "packages",
+      "battery-snapshot", "desktop-interfaces", "battery-control", "battery-admission",
+      "battery-protocols", "battery-protection", "mounts", "fstab-verify", "display",
+      "proc-meminfo.log", "proc-swaps.log", "proc-vmstat.log", "proc-interrupts.log",
+      "proc-softirqs.log", "proc-uptime.log", "proc-loadavg.log", "proc-stat.log",
+      "proc-schedstat.log", "proc-diskstats.log", "proc-buddyinfo.log", "proc-pressure-cpu.log",
+      "proc-pressure-memory.log", "proc-pressure-io.log", "thp-enabled.log", "thp-defrag.log",
+      "thp-shmem_enabled.log"};
   const auto name = value.toString();
-  return identifier.match(name).hasMatch() ? name : QString{};
+  return names.contains(name) ? name : QString{};
 }
 
 QVariantList showSections(const QJsonObject &document) {
@@ -71,11 +103,15 @@ QVariantList showSections(const QJsonObject &document) {
   const auto components = document.value("component_status").toObject();
   QVariantList summary{
       fact(i18n("Coverage"), document.value("partial").toBool() ? i18n("Partial") : i18n("Complete")),
-      fact(i18n("Kernel release"), valueText(collection.value("kernel_release"))),
+      fact(i18n("Kernel release"), valueText("kernel_release", collection.value("kernel_release"))),
   };
   if (started > 0) {
     const auto date = QDateTime::fromSecsSinceEpoch(started);
-    if (date.isValid()) summary << fact(i18n("Collected"), locale.toString(date, QLocale::ShortFormat));
+    if (date.isValid()) {
+      auto row = fact(i18n("Collected"), locale.toString(date, QLocale::ShortFormat));
+      row["localOnly"] = true;
+      summary << row;
+    }
   }
   const auto journal = collection.value("journal_window").toObject();
   const auto sinceUsec = journal.value("since_unix_usec").toInteger(-1);
@@ -84,8 +120,11 @@ QVariantList showSections(const QJsonObject &document) {
     const auto since = QDateTime::fromMSecsSinceEpoch(sinceUsec / 1000);
     const auto until = QDateTime::fromMSecsSinceEpoch(untilUsec / 1000);
     if (since.isValid() && until.isValid()) {
-      summary << fact(i18n("Journal start"), locale.toString(since, QLocale::LongFormat));
-      summary << fact(i18n("Journal end"), locale.toString(until, QLocale::LongFormat));
+      auto start = fact(i18n("Journal start"), locale.toString(since, QLocale::LongFormat));
+      auto end = fact(i18n("Journal end"), locale.toString(until, QLocale::LongFormat));
+      start["shared"] = i18n("%1 ms", locale.toString((sinceUsec - untilUsec) / 1000));
+      end["shared"] = i18n("%1 ms", locale.toString(0));
+      summary << start << end;
     }
   }
   if (elapsed > 0) summary << fact(i18n("Collection time"), i18n("%1 ms", locale.toString(elapsed)));
@@ -97,7 +136,7 @@ QVariantList showSections(const QJsonObject &document) {
   const auto reported = document.value("observed").toObject();
   const auto fields = observedFields();
   for (auto it = fields.begin(); it != fields.end(); ++it)
-    observations << fact(it.value(), valueText(reported.value(it.key())));
+    observations << fact(it.value(), valueText(it.key(), reported.value(it.key())));
   for (auto it = components.begin(); it != components.end(); ++it) {
     const auto name = componentName(it.key());
     const auto status = it.value().toString();
@@ -123,9 +162,10 @@ QVariantList compareSections(const QJsonObject &document) {
   const auto fieldRows = [&](const QString &key, QVariantList &rows) {
     for (const auto &entry : document.value(key).toArray()) {
       const auto change = entry.toObject();
-      const auto label = fields.value(change.value("field").toString());
-      if (!label.isEmpty()) rows << fact(label, changeText(valueText(change.value("before")),
-                                                           valueText(change.value("after"))));
+      const auto field = change.value("field").toString();
+      const auto label = fields.value(field);
+      if (!label.isEmpty()) rows << fact(label, changeText(valueText(field, change.value("before")),
+                                                           valueText(field, change.value("after"))));
     }
   };
   fieldRows("changes", changedFields);
@@ -198,8 +238,9 @@ QString Settings::localReportSummary() const {
     const auto rows = section.value("rows").toList();
     for (const auto &rowValue : rows) {
       const auto row = rowValue.toMap();
+      if (row.value("localOnly").toBool()) continue;
       lines << i18nc("diagnostic label and value on a line of copied text", "%1 — %2",
-                     row.value("title").toString(), row.value("value").toString());
+                     row.value("title").toString(), row.value("shared", row.value("value")).toString());
     }
     text << lines.join(QLatin1Char('\n'));
   }

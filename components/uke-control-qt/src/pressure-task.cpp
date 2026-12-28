@@ -40,11 +40,14 @@ PressureTask::PressureTask(QObject *parent) : QObject(parent) {
     job_.setProcessChannelMode(QProcess::MergedChannels);
     stopTimer_.setSingleShot(true);
     stopTimer_.setInterval(5000);
-    connect(&stopTimer_, &QTimer::timeout, this, [this] { signalGroup(SIGKILL); });
+    connect(&stopTimer_, &QTimer::timeout, this, [this] {
+        if (stopping_) group_.send(job_, SIGKILL);
+    });
     connect(&job_, &QProcess::readyReadStandardOutput, this, &PressureTask::readOutput);
     connect(&job_, &QProcess::started, this, [this] {
+        group_.attach(job_);
         if (stopping_) {
-            signalGroup(SIGTERM);
+            group_.send(job_, SIGTERM);
             stopTimer_.start();
         } else {
             status_ = i18n("Background command is running.");
@@ -57,10 +60,11 @@ PressureTask::PressureTask(QObject *parent) : QObject(parent) {
     });
     connect(&job_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
         readOutput();
-        if (exit == QProcess::NormalExit && code == 0)
-            finish(i18n("Background command finished."));
-        else if (stopping_ && (exit == QProcess::CrashExit || code == 128 + SIGTERM || code == 128 + SIGKILL))
+        if (stopping_) {
+            group_.send(job_, SIGKILL);
             finish(i18n("Background command stopped."));
+        } else if (exit == QProcess::NormalExit && code == 0)
+            finish(i18n("Background command finished."));
         else if (exit == QProcess::CrashExit)
             finish(i18n("The background command terminated unexpectedly."));
         else
@@ -71,13 +75,12 @@ PressureTask::PressureTask(QObject *parent) : QObject(parent) {
 PressureTask::~PressureTask() {
     stopTimer_.stop();
     disconnect(&job_, nullptr, this, nullptr);
-    if (job_.state() == QProcess::Starting) job_.waitForStarted(1000);
+    if (job_.state() == QProcess::Starting && job_.waitForStarted(1000)) group_.attach(job_);
     if (job_.state() == QProcess::Running) {
-        signalGroup(SIGTERM);
-        if (!job_.waitForFinished(1000)) {
-            signalGroup(SIGKILL);
-            job_.waitForFinished(1000);
-        }
+        group_.send(job_, SIGTERM);
+        job_.waitForFinished(1000);
+        group_.send(job_, SIGKILL);
+        if (job_.state() == QProcess::Running) job_.waitForFinished(1000);
     }
 }
 
@@ -237,16 +240,10 @@ void PressureTask::cancel() {
     stopping_ = true;
     status_ = i18n("Stopping background command…");
     if (job_.state() == QProcess::Running) {
-        signalGroup(SIGTERM);
+        group_.send(job_, SIGTERM);
         stopTimer_.start();
     }
     emit changed();
-}
-
-void PressureTask::signalGroup(int signal) {
-    const auto pid = static_cast<pid_t>(job_.processId());
-    if (job_.state() == QProcess::Running && pid > 1)
-        ::kill(-pid, signal);
 }
 
 void PressureTask::readOutput() {
@@ -259,6 +256,7 @@ void PressureTask::readOutput() {
 
 void PressureTask::finish(const QString &status) {
     stopTimer_.stop();
+    group_.release();
     busy_ = stopping_ = false;
     status_ = status;
     emit changed();

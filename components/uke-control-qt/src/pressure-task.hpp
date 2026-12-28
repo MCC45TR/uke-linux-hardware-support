@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
+#include "process-group.hpp"
 #include <QFile>
 #include <QObject>
 #include <QProcess>
@@ -52,10 +53,10 @@ private:
     void launch(const QString &launcher, QStringList arguments, const QString &program,
                 const QString &argumentLines, const QString &directory);
     void readOutput();
-    void signalGroup(int signal);
     void finish(const QString &status);
 
     QProcess job_;
+    ProcessGroup group_;
     QTimer stopTimer_;
     bool busy_ = false;
     bool stopping_ = false;

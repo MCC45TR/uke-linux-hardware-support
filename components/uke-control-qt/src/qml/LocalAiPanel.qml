@@ -168,7 +168,9 @@ SettingsSection {
             const processor = timing.layers === "auto" ? i18n("Adreno Vulkan (automatic layers)")
                 : timing.layers === "" || timing.layers === "all" ? i18n("Adreno Vulkan (all layers)")
                 : i18n("Adreno Vulkan (layer limit %1)", timing.layers)
-            return panel.timingText(processor, timing)
+            // The server reports a requested layer policy, not proof of
+            // which processor actually executed each model layer.
+            return panel.timingText(i18n("Requested preference") + " · " + processor, timing)
         }
         visible: text.length > 0
     }

@@ -244,9 +244,50 @@ Item {
             verify(item("penLevel").visible)
             backend.pen = 83
             verify(item("penLevel").text.includes("83"))
+            backend.pen = 255
+            verify(!item("penLevel").visible)
             backend.keyboard = false
             backend.pen = -2
             verify(!item("keyboard").visible && !item("pen").visible)
+        }
+        function test_externalTorch() {
+            const slider = item("torch")
+            for (const value of [5, 100, 0, 10]) {
+                backend.torch = {available:true, on:value > 0, level:value || 10, step:5}
+                compare(slider.value, value)
+            }
+            backend.torch = {}
+            verify(!slider.enabled)
+            const unavailable = item("torchReading").text
+            backend.torchBusy = true
+            verify(item("torchReading").text !== unavailable)
+            backend.torchBusy = false
+            backend.torch = {available:true, on:false, level:50, step:50}
+            compare(slider.value, 0)
+            verify(item("torchReading").text !== unavailable)
+            const off = item("torchReading").text
+            backend.torch = {available:true, on:true, level:0, step:50}
+            verify(item("torchReading").text !== off)
+            compare(backend.calls.length, 0)
+        }
+        function test_alarmStates() {
+            panel.width = 280
+            const status = item("targetStatus")
+            backend.sessionState = {night:true, wake:"alarm", alarmStatus:"ready"}
+            const empty = status.text
+            backend.sessionState = {night:true, wake:"alarm", alarmStatus:"reading", alarm:"09:44"}
+            const reading = status.text
+            verify(reading.length > 0 && reading !== empty && !reading.includes("09:44"))
+            backend.sessionState = {night:true, wake:"alarm", alarmStatus:"failed"}
+            verify(status.text !== reading && status.text !== empty)
+            backend.sessionState = {night:true, wake:"alarm", alarmStatus:"ready", alarm:"06:15"}
+            verify(status.text.includes("06:15"))
+            backend.sessionBusy = true
+            verify(!status.text.includes("06:15"))
+            backend.sessionState = {night:true, wake:"learn"}
+            backend.sessionBusy = false
+            verify(!status.text.includes("06:15"))
+            compare(backend.calls.length, 0)
         }
         function test_rejected() {
             mouseClick(item("tablet"))

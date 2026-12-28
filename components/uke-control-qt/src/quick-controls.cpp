@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "native.hpp"
 #include "helper-process.hpp"
+#include "quick-state.hpp"
+#include "torch-events.hpp"
 #include "usb-protection-status.hpp"
 #include "panel-vrr.hpp"
 #include "miracast-discovery.hpp"
@@ -60,31 +62,44 @@ class QuickControls : public QObject {
 
     QVariantMap panel, torch, charge;
     QVariantMap options, sessionState;
-    bool refreshAgain = false, changingVrr = false;
+    bool changingVrr = false, panelPending = false;
+    quint64 screenGeneration = 0;
     uq::MiracastDiscovery cast;
     enum class Update { Panel, Profile, Balance, Charge, Options, Session };
     std::unique_ptr<UkeQtKernelRead, decltype(&uke_qt_kernel_read_drop)> session{nullptr, uke_qt_kernel_read_drop};
     QString usbBits;
-    bool failed = false, readingTorch = false, usbBlocked = false;
+    bool failed = false, usbBlocked = false;
     bool keyboard = false, writingUsb = false;
     int pen = -2; // -2 disconnected, -1 connected without a battery report
     QFileSystemWatcher inputs;
-    QTimer penUpdate, torchCheck;
+    QTimer penUpdate, torchCheck, torchUpdate;
     QTimer cableUpdate, screens;
     bool requestingKeyboard = false;
+    uq::LatestRead sessionReads, alarmReads, modeReads, penReads, torchReads;
+    quint64 torchOwner = 0;
     uq::HelperProcess *alarmJob = nullptr;
+    void invalidateAlarm() {
+        alarmReads.invalidate();
+        sessionState.remove("alarm");
+        sessionState.remove("alarmStatus");
+    }
     void readAlarm() {
-        if (alarmJob || !sessionState.value("night").toBool()) return;
+        if (!uq::usesAlarm(sessionState) || !alarmReads.start()) return;
         auto *job = alarmJob = new uq::HelperProcess(this);
         auto finish = [this, job] {
             if (job != alarmJob) return;
             job->deleteLater();
             alarmJob = nullptr;
-            if (!sessionState.value("night").toBool()) return;
-            const auto data = QJsonDocument::fromJson(job->output()).object();
-            const auto now = QDateTime::currentSecsSinceEpoch();
-            const auto alarm = data["unix"].toInteger();
-            if (alarm > now && alarm <= now + 43200) sessionState["alarm"] = data["time"].toString();
+            if (!alarmReads.finish()) {
+                readAlarm();
+                return;
+            }
+            if (!uq::usesAlarm(sessionState)) return;
+            const auto alarm = job->complete()
+                ? uq::nextAlarm(QJsonDocument::fromJson(job->output()).object(), QDateTime::currentSecsSinceEpoch())
+                : std::nullopt;
+            sessionState["alarmStatus"] = alarm ? "ready" : "failed";
+            if (alarm && !alarm->isEmpty()) sessionState["alarm"] = *alarm;
             emit changed();
         };
         connect(job, &QProcess::finished, this, finish);
@@ -93,7 +108,6 @@ class QuickControls : public QObject {
         });
         job->run("/usr/bin/ukectl", {"--json", "charge", "next-alarm"}, 4096, 2500);
     }
-    quint64 penGeneration = 0, torchGeneration = 0;
     std::unique_ptr<UkeQtKernelRead, decltype(&uke_qt_kernel_read_drop)> limits{nullptr, uke_qt_kernel_read_drop};
     std::unique_ptr<UkeQtSettingJob, decltype(&uke_qt_setting_action_drop)> setting{nullptr, uke_qt_setting_action_drop};
     std::unique_ptr<UkeQtFlashlightJob, decltype(&uke_qt_flashlight_drop)> light{nullptr, uke_qt_flashlight_drop};
@@ -122,10 +136,18 @@ class QuickControls : public QObject {
         }
         emit optionsChanged();
     }
+    void requestSession(bool debounce = false) {
+        invalidateAlarm();
+        sessionReads.request();
+        if (debounce) cableUpdate.start();
+        else cableUpdate.stop();
+        readSession();
+        emit changed();
+    }
     void readSession() {
-        if (session) { refreshAgain = true; return; }
+        if (cableUpdate.isActive() || setting || !sessionReads.start()) return;
         session.reset(uke_qt_kernel_read_start(reinterpret_cast<const uint8_t *>("quick-status"), 12));
-        if (!session) { sessionState.clear(); emit changed(); return; }
+        if (!session) { sessionReads.finish(); sessionState.clear(); emit changed(); return; }
         auto *notify = new QSocketNotifier(uke_qt_kernel_read_fd(session.get()), QSocketNotifier::Read, this);
         connect(notify, &QSocketNotifier::activated, this, [this, notify] {
             const auto observation = uke_qt_kernel_read_take(session.get());
@@ -135,6 +157,11 @@ class QuickControls : public QObject {
             const std::unique_ptr<UkeQtKernelReply, decltype(&uke_qt_kernel_reply_drop)> reply(
                 observation.reply, uke_qt_kernel_reply_drop);
             session.reset();
+            if (!sessionReads.finish()) {
+                readSession();
+                emit changed();
+                return;
+            }
             sessionState.clear();
             if (!observation.status && !observation.timedOut && !observation.truncated && observation.length) {
                 const auto object = QJsonDocument::fromJson(QByteArray::fromRawData(
@@ -152,35 +179,46 @@ class QuickControls : public QObject {
                     if (night["exit_status"].toInt(-1) == 0 && night["kind"] == "uke_charge_night_schedule" && night["schema_version"].toInt() == 1 &&
                         night["available"].toBool() && night["enabled"].isBool()) {
                         sessionState["night"] = night["enabled"].toBool();
-                        sessionState["wake"] = night["wake"].toString();
-                        readAlarm();
+                        const auto wake = night["wake"].toString();
+                        if (wake == "alarm" || wake == "learn" ||
+                            (!wake.isEmpty() && QTime::fromString(wake, "HH:mm").toString("HH:mm") == wake))
+                            sessionState["wake"] = wake;
+                        if (uq::usesAlarm(sessionState)) {
+                            sessionState["alarmStatus"] = "reading";
+                            alarmReads.request();
+                            readAlarm();
+                        }
                     }
                 }
             }
-            if (refreshAgain) { refreshAgain = false; readSession(); }
             emit changed();
         });
-        emit changed();
     }
     static constexpr auto batteryPath = "/org/freedesktop/UPower/devices/battery_qcom_battmgr_bat";
     QString mode;
-    quint64 modeRequest = 0;
     void setMode(const QString &value) {
-        ++modeRequest;
+        modeReads.invalidate();
         if (value == mode) return;
         mode = value;
         emit chargeModeChanged();
     }
+    void requestMode() {
+        setMode({});
+        modeReads.request();
+        readMode();
+    }
     void readMode() {
+        if (!modeReads.start()) return;
         auto call = QDBusMessage::createMethodCall("org.freedesktop.UPower", batteryPath,
             "org.freedesktop.DBus.Properties", "Get");
         call << QStringLiteral("org.freedesktop.UPower.Device") << QStringLiteral("UkeChargeMode");
         auto *watch = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call, 3000), this);
-        connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch, request = ++modeRequest] {
+        connect(watch, &QDBusPendingCallWatcher::finished, this, [this, watch] {
             QDBusPendingReply<QDBusVariant> reply = *watch;
             watch->deleteLater();
-            if (request == modeRequest)
-                setMode(reply.isError() ? QString{} : reply.value().variant().toString());
+            if (!modeReads.finish()) { readMode(); return; }
+            const auto value = reply.isValid() ? reply.value().variant() : QVariant{};
+            setMode(value.typeId() == QMetaType::QString ? value.toString() : QString{});
         });
     }
     void readCharge() {
@@ -263,24 +301,35 @@ class QuickControls : public QObject {
         keyboard = attached;
         emit accessoriesChanged();
     }
+    void requestPen(bool connected = true) {
+        penReads.invalidate();
+        penUpdate.stop();
+        if (pen != -2) {
+            pen = -2;
+            emit accessoriesChanged();
+        }
+        if (connected) {
+            penReads.request();
+            penUpdate.start();
+        }
+    }
     void readPen() {
+        if (penUpdate.isActive() || !penReads.start()) return;
         const auto call = QDBusMessage::createMethodCall("org.bluez", "/", "org.freedesktop.DBus.ObjectManager",
                                                           "GetManagedObjects");
-        const auto generation = ++penGeneration;
         auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call, 3000), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation] {
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
             QDBusPendingReply<Devices> reply = *watcher;
             watcher->deleteLater();
-            if (generation != penGeneration) return;
+            if (!penReads.finish()) { readPen(); return; }
             pen = -2;
             if (reply.isValid()) {
                 for (const auto &interfaces : reply.value()) {
                     const auto device = interfaces.value("org.bluez.Device1");
                     const auto name = device.value("Name").toString().toLower();
-                    if (!device.value("Connected").toBool() ||
+                    if (device.value("Connected").typeId() != QMetaType::Bool || !device.value("Connected").toBool() ||
                         !QStringList{"poco focus pen", "xiaomi focus pen", "focus pen"}.contains(name)) continue;
-                    const int value = interfaces.value("org.bluez.Battery1").value("Percentage", -1).toInt();
-                    pen = value >= 0 && value <= 100 ? value : -1;
+                    pen = uq::penLevel(interfaces.value("org.bluez.Battery1").value("Percentage"));
                     break;
                 }
             }
@@ -314,7 +363,8 @@ class QuickControls : public QObject {
 
     void readBrightnessProfile() {
         displayQuery("/usr/bin/ukectl", {"desktop", "brightness-curve", "status"},
-                     [this](bool ok, const QByteArray &data) {
+                     [this, generation = screenGeneration](bool ok, const QByteArray &data) {
+            if (generation != screenGeneration) return;
             const auto state = ok ? QJsonDocument::fromJson(data).object() : QJsonObject{};
             const bool pending = state["pending"].toBool();
             const bool valid = state["schema"] == "org.uke.control.brightness-curve.v1"
@@ -329,7 +379,11 @@ class QuickControls : public QObject {
     }
 
     void readVrr(const QString &expected = {}) {
-        displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this, expected](bool ok, const QByteArray &data) {
+        displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this, expected, generation = screenGeneration](bool ok, const QByteArray &data) {
+            if (generation != screenGeneration) {
+                if (!expected.isEmpty()) { failed = true; changingVrr = false; }
+                return;
+            }
             const auto policy = ok ? uq::panelVrr(data, panel.value("output").toString()) : QString{};
             panel["external"] = ok && uq::hasExternalOutput(data);
             panel["vrrPolicy"] = policy;
@@ -355,9 +409,18 @@ class QuickControls : public QObject {
         panel["warmthLimit"] = 100 - qMin(red, blue);
     }
 
+    void screenChanged() {
+        ++screenGeneration;
+        panelPending = true;
+        panel.clear();
+        screens.start();
+        emit changed();
+    }
     void readPanel() {
-        if (displayBusy()) return;
-        displayQuery("/usr/bin/uke-control", {"--json", "desktop", "plasma"}, [this](bool success, const QByteArray &data) {
+        if (displayBusy() || screens.isActive()) { panelPending = true; return; }
+        panelPending = false;
+        displayQuery("/usr/bin/uke-control", {"--json", "desktop", "plasma"}, [this, generation = screenGeneration](bool success, const QByteArray &data) {
+            if (generation != screenGeneration) return;
             const auto object = success && data.size() <= 65536 ? QJsonDocument::fromJson(data).object() : QJsonObject{};
             panel.clear();
             if (object["schema"] != "org.uke.control.plasma.v1") {
@@ -377,27 +440,35 @@ class QuickControls : public QObject {
     void acceptTorch(const QByteArray &report) {
         const auto state = uke_qt_flashlight_state(report.constData(), false);
         torch = {{"available", state.available}, {"on", state.on}, {"level", state.level}, {"step", state.step}};
-        // The broker has no change signal. Only recheck an illuminated torch.
+        // Also catch hardware shut-off on brokers without event support.
         if (state.on) torchCheck.start();
         else torchCheck.stop();
         emit torchChanged();
         emit changed();
     }
+    void requestTorch(bool debounce = false) {
+        torchCheck.stop();
+        torchReads.request();
+        if (debounce) torchUpdate.start();
+        else readTorch();
+    }
     void readTorch() {
-        if (torchBusy()) return;
-        readingTorch = true;
-        const auto generation = ++torchGeneration;
-        auto call = QDBusMessage::createMethodCall("org.senemos.Uke.Torch", "/org/senemos/Uke/Torch",
-                                                   "org.senemos.Uke.Torch1", "Status");
+        if (light || torchUpdate.isActive() || !torchReads.start()) return;
+        auto call = QDBusMessage::createMethodCall(uq::TorchEvents::service, uq::TorchEvents::path,
+                                                  uq::TorchEvents::interface, "Status");
         auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call, 3000), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation] {
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
             QDBusPendingReply<QString> reply = *watcher;
             watcher->deleteLater();
-            if (generation != torchGeneration) return;
-            readingTorch = false;
-            if (!reply.isValid()) failed = true;
-            acceptTorch(reply.isValid() ? reply.value().toUtf8() : QByteArray{});
+            if (!torchReads.finish()) {
+                readTorch();
+                emit changed();
+                return;
+            }
+            const auto value = reply.isValid() ? reply.value() : QString{};
+            acceptTorch(value.size() <= 65536 && !value.contains(QChar::Null) ? value.toUtf8() : QByteArray{});
         });
+        emit changed();
     }
 signals:
     void changed();
@@ -411,30 +482,37 @@ private slots:
     void modeChanged(const QString &interface, const QVariantMap &values, const QStringList &invalid) {
         if (interface != "org.freedesktop.UPower.Device") return;
         if (invalid.contains("UkeChargeMode")) {
-            setMode({});
-            readMode();
+            requestMode();
         } else if (values.contains("UkeChargeMode")) {
-            setMode(values.value("UkeChargeMode").toString());
+            const auto value = values.value("UkeChargeMode");
+            setMode(value.typeId() == QMetaType::QString ? value.toString() : QString{});
         }
     }
     void batteryAdded(const QDBusObjectPath &path) {
-        if (path.path() == batteryPath) readMode();
+        if (path.path() == batteryPath) requestMode();
     }
     void batteryRemoved(const QDBusObjectPath &path) {
         if (path.path() == batteryPath) setMode({});
     }
     void bluezChanged(const QString &interface, const QVariantMap &values, const QStringList &invalid) {
         if (interface == "org.bluez.Battery1" || (interface == "org.bluez.Device1" &&
-            (values.contains("Connected") || values.contains("Name") || invalid.contains("Connected"))))
-            penUpdate.start();
+            (values.contains("Connected") || values.contains("Name") || invalid.contains("Connected") || invalid.contains("Name"))))
+            requestPen();
     }
-    void bluezDevicesChanged() { penUpdate.start(); }
-    void powerChanged(const QString &, const QVariantMap &values, const QStringList &invalid) {
-        if (values.contains("Online") || invalid.contains("Online")) cableUpdate.start();
+    void bluezDevicesChanged() { requestPen(); }
+    void powerChanged(const QString &iface, const QVariantMap &values, const QStringList &invalid) {
+        if (iface == "org.freedesktop.UPower.Device" && (values.contains("Online") || invalid.contains("Online")))
+            requestSession(true);
     }
+    void clockChanged() { requestSession(true); }
 private:
     void apply(UkeQtSettingJob *job, Update update = Update::Panel, const QString &profile = {}) {
         setting.reset(job);
+        if (update == Update::Session) {
+            invalidateAlarm();
+            sessionReads.request();
+            if (!setting) readSession();
+        }
         usbBlocked = false;
         failed = !setting;
         if (setting) {
@@ -458,9 +536,10 @@ private:
                 } else if (update == Update::Balance) {
                     readBalance();
                     if (!panel.contains("trueTone")) failed = true;
-                } else if (update == Update::Session) readSession();
+                } else if (update == Update::Session) requestSession();
                 else if (update == Update::Options) readOptions();
                 else readPanel();
+                if (sessionReads.waiting()) readSession();
                 emit changed();
             });
         }
@@ -470,7 +549,7 @@ public:
     QObject *usbSession() { return &usbSession_; }
     QVariantMap get_options() const { return options; }
     QVariantMap get_session() const { return sessionState; }
-    bool sessionBusy() const { return bool(session); }
+    bool sessionBusy() const { return sessionReads.active() || sessionReads.waiting(); }
     bool get_locked() const { return usbBits.startsWith('1'); }
     QVariantMap get_cast() const {
         return {{"receivers", cast.receivers()}, {"status", cast.status()},
@@ -491,8 +570,8 @@ public:
         if (displayBusy() || !panel.value("external").toBool()) return;
         requestingKeyboard = true;
         failed = usbBlocked = false;
-        displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this](bool ok, const QByteArray &data) {
-            if (!ok || !uq::hasExternalOutput(data)) {
+        displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this, generation = screenGeneration](bool ok, const QByteArray &data) {
+            if (generation != screenGeneration || !ok || !uq::hasExternalOutput(data)) {
                 panel["external"] = false;
                 requestingKeyboard = false;
                 failed = true;
@@ -511,7 +590,7 @@ public:
         });
     }
     Q_INVOKABLE void setNightTarget(int minutes) {
-        if (applying() || session || !sessionState.value("night").toBool() || minutes < 0 || minutes > 1441) return;
+        if (applying() || sessionBusy() || !sessionState.value("night").toBool() || minutes < 0 || minutes > 1441) return;
         apply(uke_qt_quick_setting_start(UkeQuickSetting::NightTarget, minutes).job, Update::Session);
     }
     Q_INVOKABLE void setLocked(bool enabled) {
@@ -521,13 +600,13 @@ public:
         runUsb((enabled ? QString("1") : QString("0")) + usbBits.right(1));
     }
     Q_INVOKABLE void setSerial(bool enabled) {
-        if (applying() || session || !sessionState.contains("serial")) return;
+        if (applying() || sessionBusy() || !sessionState.contains("serial")) return;
         if (enabled ? (get_usb() != 1 || !sessionState.value("ready").toBool())
                     : !sessionState.value("owned").toBool()) return;
         apply(uke_qt_tray_serial(enabled), Update::Session);
     }
     Q_INVOKABLE void setNight(bool enabled) {
-        if (applying() || session || !sessionState.contains("night") ||
+        if (applying() || sessionBusy() || !sessionState.contains("night") ||
             sessionState.value("night").toBool() == enabled) return;
         apply(uke_qt_quick_setting_start(UkeQuickSetting::Night, enabled).job, Update::Session);
     }
@@ -548,8 +627,8 @@ public:
         failed = usbBlocked = false;
         // Recheck the same panel before applying. A different session setting
         // or a disconnected panel invalidates the selection in the popup.
-        displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this, output, previous, policy](bool ok, const QByteArray &data) {
-            const auto current = ok ? uq::panelVrr(data, output) : QString{};
+        displayQuery("/usr/bin/kscreen-doctor", {"--json"}, [this, output, previous, policy, generation = screenGeneration](bool ok, const QByteArray &data) {
+            const auto current = ok && generation == screenGeneration ? uq::panelVrr(data, output) : QString{};
             if (current != previous) {
                 panel["vrrPolicy"] = current;
                 failed = current != policy;
@@ -577,24 +656,20 @@ public:
     bool get_usbBlocked() const { return usbBlocked; }
     bool applying() const { return requestingKeyboard || changingVrr || setting || writingUsb || light || (limits && !charge.isEmpty()); }
     bool displayBusy() const { return query || applying(); }
-    bool torchBusy() const { return readingTorch || light; }
+    bool torchBusy() const { return torchReads.active() || torchReads.waiting() || light; }
     QString chargeMode() const { return mode; }
     QuickControls() {
         connect(&cast, &uq::MiracastDiscovery::changed, this, &QuickControls::castChanged);
         screens.setInterval(180);
         screens.setSingleShot(true);
-        connect(qGuiApp, &QGuiApplication::screenAdded, this, [this] { screens.start(); });
-        connect(qGuiApp, &QGuiApplication::screenRemoved, this, [this] {
-            panel["external"] = false;
-            emit changed();
-            screens.start();
-        });
-        connect(&screens, &QTimer::timeout, this, [this] {
-            if (displayBusy()) screens.start();
-            else readPanel();
-        });
+        connect(qGuiApp, &QGuiApplication::screenAdded, this, &QuickControls::screenChanged);
+        connect(qGuiApp, &QGuiApplication::screenRemoved, this, &QuickControls::screenChanged);
+        connect(&screens, &QTimer::timeout, this, &QuickControls::readPanel);
+        // A long authorization must not restart a 180 ms timer until it ends.
+        connect(this, &QuickControls::changed, this, [this] {
+            if (panelPending && !screens.isActive() && !displayBusy()) readPanel();
+        }, Qt::QueuedConnection);
         readOptions();
-        readSession();
         qDBusRegisterMetaType<Interfaces>();
         qDBusRegisterMetaType<Devices>();
         auto bus = QDBusConnection::systemBus();
@@ -608,13 +683,17 @@ public:
         auto *power = new QDBusServiceWatcher(service, bus, QDBusServiceWatcher::WatchForOwnerChange, this);
         connect(power, &QDBusServiceWatcher::serviceOwnerChanged, this,
                 [this](const QString &, const QString &, const QString &owner) {
-            setMode({});
-            if (!owner.isEmpty()) readMode();
+            if (owner.isEmpty()) setMode({});
+            else requestMode();
+            requestSession(true);
         });
-        readMode();
+        requestMode();
         cableUpdate.setInterval(450);
         cableUpdate.setSingleShot(true);
         connect(&cableUpdate, &QTimer::timeout, this, &QuickControls::readSession);
+        bus.connect("org.freedesktop.timedate1", "/org/freedesktop/timedate1",
+                    "org.freedesktop.DBus.Properties", "PropertiesChanged", this, SLOT(clockChanged()));
+        requestSession();
         bus.connect("org.freedesktop.UPower", "", "org.freedesktop.DBus.Properties", "PropertiesChanged",
                     this, SLOT(powerChanged(QString,QVariantMap,QStringList)));
         penUpdate.setSingleShot(true);
@@ -626,18 +705,32 @@ public:
             bus.connect("org.bluez", "/", "org.freedesktop.DBus.ObjectManager", event,
                         this, SLOT(bluezDevicesChanged()));
         auto *bluez = new QDBusServiceWatcher("org.bluez", bus, QDBusServiceWatcher::WatchForOwnerChange, this);
-        connect(bluez, &QDBusServiceWatcher::serviceOwnerChanged, this, &QuickControls::bluezDevicesChanged);
+        connect(bluez, &QDBusServiceWatcher::serviceOwnerChanged, this,
+                [this](const QString &, const QString &, const QString &owner) { requestPen(!owner.isEmpty()); });
         inputs.addPath("/dev/input");
         connect(&inputs, &QFileSystemWatcher::directoryChanged, this, &QuickControls::readKeyboard);
         torchCheck.setSingleShot(true);
         torchCheck.setInterval(3000);
-        connect(&torchCheck, &QTimer::timeout, this, &QuickControls::readTorch);
+        connect(&torchCheck, &QTimer::timeout, this, [this] { requestTorch(); });
+        torchUpdate.setSingleShot(true);
+        torchUpdate.setInterval(50);
+        connect(&torchUpdate, &QTimer::timeout, this, &QuickControls::readTorch);
+        auto *events = new uq::TorchEvents(this, bus);
+        connect(events, &uq::TorchEvents::stateChanged, this, [this] { requestTorch(true); });
+        connect(events, &uq::TorchEvents::ownerChanged, this, [this](bool present) {
+            ++torchOwner;
+            torchReads.invalidate();
+            torchUpdate.stop();
+            acceptTorch({});
+            if (present) requestTorch(true);
+        });
         readPanel();
         readCharge();
         runUsb();
         readKeyboard();
+        penReads.request();
         readPen();
-        readTorch();
+        requestTorch();
     }
     ~QuickControls() override {
         for (auto *process : {query, usbJob, alarmJob}) {
@@ -694,26 +787,27 @@ public:
         const int step = torch.value("step").toInt();
         if (level != 0 && ((step != 5 && step != 50) || level < step || level > 100 || level % step != 0)) return;
         torchCheck.stop();
-        ++torchGeneration;
-        readingTorch = false;
+        torchUpdate.stop();
+        torchReads.invalidate();
         usbBlocked = false;
         light.reset(uke_qt_flashlight_start(level > 0, level));
         failed = !light;
         if (light) {
             auto *notify = new QSocketNotifier(uke_qt_flashlight_fd(light.get()), QSocketNotifier::Read, this);
-            connect(notify, &QSocketNotifier::activated, this, [this, notify] {
+            connect(notify, &QSocketNotifier::activated, this, [this, notify, owner = torchOwner] {
                 auto reply = uke_qt_flashlight_take(light.get());
                 if (reply.status == UkeQtFlashlightPending) return;
                 notify->setEnabled(false);
                 notify->deleteLater();
                 light.reset();
-                failed = reply.status != UkeQtFlashlightConfirmed;
-                if (!failed) acceptTorch(QByteArray(reply.report));
-                else readTorch();
+                failed = owner != torchOwner || reply.status != UkeQtFlashlightConfirmed;
+                if (torchReads.waiting()) readTorch();
+                else if (!failed) acceptTorch(QByteArray(reply.report));
+                else if (owner == torchOwner) requestTorch();
                 uke_qt_text_drop(reply.report);
                 emit changed();
             });
-        } else readTorch();
+        } else requestTorch();
         emit changed();
     }
 };

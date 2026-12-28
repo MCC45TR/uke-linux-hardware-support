@@ -56,7 +56,7 @@ TestCase {
             vulkan: {loadMs: 530, firstResponseMs: 48, responseMs: 245, layers: "6"}
         }
         verify(cpu.visible && gpu.visible)
-        compare(gpu.text, "Adreno Vulkan (layer limit 6) · Ready in 530 ms · First output in 48 ms · Response took 245 ms")
+        compare(gpu.text, "Requested preference · Adreno Vulkan (layer limit 6) · Ready in 530 ms · First output in 48 ms · Response took 245 ms")
         panel.width = 320
         verify(cpu.visible && gpu.visible)
         session.timings = ({})
