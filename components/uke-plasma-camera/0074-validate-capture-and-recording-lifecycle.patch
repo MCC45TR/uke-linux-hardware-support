@@ -1,0 +1,807 @@
+diff --git a/org.kde.plasma.camera.appdata.xml b/org.kde.plasma.camera.appdata.xml
+index 22ed3d2..d0700f5 100644
+--- a/org.kde.plasma.camera.appdata.xml
++++ b/org.kde.plasma.camera.appdata.xml
+@@ -228,6 +228,12 @@
+     <display_length compare="ge">360</display_length>
+   </requires>
+   <releases>
++    <release version="1.41.4" date="2026-12-28">
++      <description>
++        <p>Camera waits for a frame from the selected camera before enabling capture. Silent videos resume after a pause, and closing the window lets Camera finish saving the recording.</p>
++        <p xml:lang="tr">Çekim düğmesi, seçilen kameradan ilk kare gelince etkinleşir. Sessiz videolar duraklatıldıktan sonra devam eder. Pencereyi kapattığınızda Kamera önce video kaydını tamamlar.</p>
++      </description>
++    </release>
+     <release version="1.41.3" date="2026-12-28">
+       <description>
+         <p>Camera does less work when the preview is hidden. Photos keep their capture time without a second full write, and shots taken together get separate files.</p>
+diff --git a/po/tr/plasma-camera.po b/po/tr/plasma-camera.po
+index 17fc83c..ca0ad51 100644
+--- a/po/tr/plasma-camera.po
++++ b/po/tr/plasma-camera.po
+@@ -1007,3 +1007,6 @@ msgstr "Flaş şiddeti"
+ 
+ msgid "Continuous light brightness"
+ msgstr "Sürekli ışık parlaklığı"
++
++msgid "Could not finish saving the video. Check the available storage."
++msgstr "Video kaydı tamamlanamadı. Boş depolama alanını denetleyin."
+diff --git a/src/contents/ui/camera/CameraPage.qml b/src/contents/ui/camera/CameraPage.qml
+index c26e249..145d19e 100644
+--- a/src/contents/ui/camera/CameraPage.qml
++++ b/src/contents/ui/camera/CameraPage.qml
+@@ -225,7 +225,7 @@ Kirigami.Page {
+             }
+ 
+             enabled: !gallery.active && camera.available && !camera.busy
+-                && (root.captureMode === CameraPage.CaptureMode.Video || root.captureSession.readyForCapture)
++                && (root.captureSession.isRecordingVideo || root.captureSession.readyForCapture)
+                 && !selfieFill.inProgress
+                 && !root.captureSession.barcodeScanner.active
+                 && (!root.camera.insetEnabled || root.camera.insetReady)
+diff --git a/src/contents/ui/camera/SensorModesDialog.qml b/src/contents/ui/camera/SensorModesDialog.qml
+index 6725c09..50698e0 100644
+--- a/src/contents/ui/camera/SensorModesDialog.qml
++++ b/src/contents/ui/camera/SensorModesDialog.qml
+@@ -34,6 +34,7 @@ Kirigami.Dialog {
+         target: root.camera
+         enabled: root.visible
+         function onSensorModesChanged() {
++            root.frequencyError = false;
+             root.frequency = root.camera.powerLineFrequency();
+         }
+         function onPowerLineFrequencyChanged() {
+diff --git a/src/contents/ui/main.qml b/src/contents/ui/main.qml
+index 4727d11..615e9cb 100644
+--- a/src/contents/ui/main.qml
++++ b/src/contents/ui/main.qml
+@@ -44,6 +44,35 @@ Kirigami.ApplicationWindow {
+     minimumWidth: 350
+     title: i18n("Camera")
+ 
++    // A window close can destroy the output device before Qt writes the
++    // final video index. Finish the current recording before quitting.
++    property bool closeAfterRecording: false
++    onClosing: function(event) {
++        const session = cameraPage.captureSession;
++        if (session.isRecordingVideo || session.isSavingVideo) {
++            event.accepted = false;
++            closeAfterRecording = true;
++            if (session.isRecordingVideo)
++                session.stopRecordingVideo();
++        }
++    }
++    Connections {
++        target: cameraPage.captureSession
++        function onErrorOccurred() {
++            root.closeAfterRecording = false;
++        }
++        function onIsSavingVideoChanged() {
++            if (root.closeAfterRecording && !cameraPage.captureSession.isSavingVideo) {
++                Qt.callLater(() => {
++                    if (root.closeAfterRecording && !cameraPage.captureSession.isRecordingVideo) {
++                        root.closeAfterRecording = false;
++                        root.close();
++                    }
++                });
++            }
++        }
++    }
++
+     pageStack.columnView.columnResizeMode: Kirigami.ColumnView.SingleColumn
+     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.None
+     pageStack.initialPage: CameraPage {
+diff --git a/src/plasmacamera.cpp b/src/plasmacamera.cpp
+index 1e38893..84fbe4f 100644
+--- a/src/plasmacamera.cpp
++++ b/src/plasmacamera.cpp
+@@ -66,6 +66,8 @@ bool savePreferences(KConfigGroup &preferences)
+ 
+ QVariantMap PlasmaCamera::powerLineFrequency() const
+ {
++    if (!m_active || !m_camera || m_state == State::Stopping
++        || m_cameraId != QString::fromStdString(m_camera->id())) return {};
+     auto control = kernelPowerLineFrequency(m_cameraId);
+     const auto key = frequencyKey(m_camera, m_cameraId);
+     if (key == QStringLiteral("Rear") && !control.isEmpty()) {
+@@ -77,6 +79,7 @@ QVariantMap PlasmaCamera::powerLineFrequency() const
+ 
+ bool PlasmaCamera::setPowerLineFrequency(int mode)
+ {
++    if (!m_active || !isAvailable() || !m_camera || m_cameraId != QString::fromStdString(m_camera->id())) return false;
+     const auto key = frequencyKey(m_camera, m_cameraId);
+     if (mode == -1 && key == QStringLiteral("Rear")) {
+         auto preferences = frequencyPreferences();
+@@ -122,7 +125,9 @@ void PlasmaCamera::measureFlicker()
+         done->deleteLater();
+         if (reply.isError() || age.hasExpired() || !eligible()) return;
+         const int mode = flicker::periodMode(reply.value());
+-        if (!mode || before == mode || kernelPowerLineFrequency(id).value(QStringLiteral("current"), -1).toInt() != before) return;
++        if (!mode || before == mode) return;
++        const auto current = powerLineFrequency();
++        if (!acceptFlickerReply(current, before, mode, age.hasExpired())) return;
+         if (!setKernelPowerLineFrequency(id, mode)) return;
+         if (m_flickerPrevious < 0) m_flickerPrevious = before;
+         m_flickerApplied = mode;
+@@ -145,7 +150,7 @@ void PlasmaCamera::releaseFlicker()
+ void PlasmaCamera::setPowerLineFrequencyMonitoring(bool enabled)
+ {
+     m_powerLineFrequencyMonitoring = enabled;
+-    if (!enabled || !m_camera) {
++    if (!enabled || !m_active || !m_camera || m_state == State::Stopping) {
+         m_powerLineFrequencyMonitor.reset();
+     } else if (!m_powerLineFrequencyMonitor) {
+         m_powerLineFrequencyMonitor = monitorKernelPowerLineFrequency(m_cameraId, [this] { Q_EMIT powerLineFrequencyChanged(); });
+@@ -924,7 +929,11 @@ void PlasmaCamera::setCameraDevice(const QString &cameraDeviceId)
+     qDebug() << "Using camera: " << cameraDeviceId;
+     m_cameraId = cameraDeviceId;
+ 
+-    if (m_active && (m_state == State::Ready || m_state == State::Running)) {
++    if (m_active && m_state == State::Running) {
++        // Retire the old stream before advertising the new camera. The worker's
++        // Ready notification starts the latest selection if still requested.
++        stopCameraInternal(Qt::QueuedConnection);
++    } else if (m_active && m_state == State::Ready) {
+         startCameraInternal();
+     }
+ }
+@@ -1190,7 +1199,7 @@ void PlasmaCamera::startCameraInternal()
+     QMetaObject::invokeMethod(m_cameraWorker, &Worker::setCamera, Qt::QueuedConnection, m_camera, normalFraming(), QSize{});
+ }
+ 
+-void PlasmaCamera::stopCameraInternal()
++void PlasmaCamera::stopCameraInternal(Qt::ConnectionType delivery)
+ {
+     releaseFlicker();
+     ++m_cardSerial;
+@@ -1208,7 +1217,7 @@ void PlasmaCamera::stopCameraInternal()
+     Q_EMIT frontCameraChanged();
+ 
+     // After the camera is stopped, the worker will set this state to Ready
+-    QMetaObject::invokeMethod(m_cameraWorker, "unsetCamera", Qt::BlockingQueuedConnection);
++    QMetaObject::invokeMethod(m_cameraWorker, "unsetCamera", delivery);
+ }
+ 
+ void PlasmaCamera::setState(const State state)
+diff --git a/src/plasmacamera.h b/src/plasmacamera.h
+index 8bf420f..7dc20ae 100644
+--- a/src/plasmacamera.h
++++ b/src/plasmacamera.h
+@@ -344,7 +344,7 @@ private:
+     /*!
+      * Stops the camera thread if not already stopped.
+      */
+-    void stopCameraInternal();
++    void stopCameraInternal(Qt::ConnectionType delivery = Qt::BlockingQueuedConnection);
+ 
+     /*!
+      * Set the active state of the camera, and start/stop the camera as needed.
+diff --git a/src/plasmacamera/framing.h b/src/plasmacamera/framing.h
+index ae53927..f58b088 100644
+--- a/src/plasmacamera/framing.h
++++ b/src/plasmacamera/framing.h
+@@ -3,6 +3,21 @@
+ #pragma once
+ 
+ #include <QRect>
++#include <QTransform>
++
++// Qt rotates a frame before mirroring it. Display rotation therefore
++// changes sign for mirrored output.
++inline int framePresentationRotation(int cameraRotation, int displayRotation, bool mirrored)
++{
++    return (mirrored ? cameraRotation + 360 - displayRotation : cameraRotation + displayRotation) % 360;
++}
++
++inline QTransform stillPresentation(int cameraRotation, int displayRotation, bool mirrored)
++{
++    QTransform transform;
++    if (mirrored) transform.scale(-1, 1);
++    return transform.rotate(framePresentationRotation(cameraRotation, displayRotation, mirrored));
++}
+ 
+ inline QRect cameraFrameRect(QSize frame, bool normalFraming, double zoom = 1, double aspect = 0)
+ {
+diff --git a/src/plasmacamera/previewmode.h b/src/plasmacamera/previewmode.h
+index 0fb491f..1f4a794 100644
+--- a/src/plasmacamera/previewmode.h
++++ b/src/plasmacamera/previewmode.h
+@@ -9,6 +9,18 @@ namespace preview
+ constexpr QSize fullPhoto{4200, 3120};
+ constexpr QSize binnedPhoto{2096, 1560};
+ 
++// A mode change can finish before the next frame reaches the UI.
++struct FrameMode {
++    bool normal = false;
++    double aspect = 0;
++    bool reduced = false;
++
++    bool matches(bool requestedNormal, double requestedAspect, bool allowReduced) const
++    {
++        return normal == requestedNormal && aspect == requestedAspect && (!reduced || allowReduced);
++    }
++};
++
+ struct PhotoPreview {
+     bool requested = false;
+     bool reduced = false;
+diff --git a/src/plasmacamera/recordingoutput.h b/src/plasmacamera/recordingoutput.h
+index 8ac19e9..b8f0e00 100644
+--- a/src/plasmacamera/recordingoutput.h
++++ b/src/plasmacamera/recordingoutput.h
+@@ -4,6 +4,7 @@
+ 
+ #include <QFile>
+ #include <QSize>
++#include <QtEndian>
+ #include <sys/stat.h>
+ 
+ inline bool fitsRecordingFrame(QSize frame, QSize output)
+@@ -17,6 +18,50 @@ inline bool fitsRecordingFrame(QSize frame, QSize output)
+         && output.width() <= frame.width() && output.height() <= frame.height();
+ }
+ 
++// Qt writes a seekable MP4. A stopped encoder can leave a nonempty header
++// or an unfinished media box if the final index could not be written.
++// Walk box headers only, skipping the media payload even for large files.
++inline bool hasRecordingIndex(QFile &file, qint64 end)
++{
++    bool format = false, media = false, movieHeader = false, track = false;
++    qint64 movieEnd = 0;
++    for (qint64 offset = 0; offset < end;) {
++        const bool inMovie = offset < movieEnd;
++        const auto remaining = (inMovie ? movieEnd : end) - offset;
++        char header[8];
++        if (remaining < 8 || !file.seek(offset) || file.read(header, 8) != 8) return false;
++        const QByteArrayView type(header + 4, 4);
++        quint64 size = qFromBigEndian<quint32>(header);
++        unsigned int prefix = 8;
++        if (size == 1) {
++            char large[8];
++            if (remaining < 16 || file.read(large, 8) != 8) return false;
++            size = qFromBigEndian<quint64>(large);
++            prefix = 16;
++        } else if (!size) {
++            if (inMovie) return false;
++            size = quint64(remaining);
++        }
++        if (size < prefix || size > quint64(remaining)) return false;
++        const auto payload = size - prefix;
++        if (inMovie) {
++            if (type == "mvhd" && payload) movieHeader = true;
++            if (type == "trak" && payload) track = true;
++        } else if (type == "moov") {
++            if (movieEnd || !payload) return false;
++            movieEnd = offset + qint64(size);
++            offset += prefix;
++            continue;
++        } else if (type == "ftyp") {
++            format = payload >= 8;
++        } else if (type == "mdat" && payload) {
++            media = true;
++        }
++        offset += qint64(size);
++    }
++    return format && media && movieHeader && track;
++}
++
+ // The recorder writes through the exclusively created file. A path alone
+ // cannot establish ownership, even when the new occupant is also empty.
+ inline bool finishRecordingFile(QFile &file)
+@@ -24,7 +69,7 @@ inline bool finishRecordingFile(QFile &file)
+     if (!file.isOpen()) {
+         return false;
+     }
+-    const bool flushed = file.flush();
++    const bool flushed = file.error() == QFileDevice::NoError && file.flush();
+     struct stat opened{}, named{};
+     const bool same = fstat(file.handle(), &opened) == 0 && S_ISREG(opened.st_mode)
+         && lstat(QFile::encodeName(file.fileName()).constData(), &named) == 0
+@@ -33,6 +78,7 @@ inline bool finishRecordingFile(QFile &file)
+         file.remove();
+         return false;
+     }
++    const bool complete = same && flushed && hasRecordingIndex(file, opened.st_size);
+     file.close();
+-    return same && flushed && named.st_size > 0;
++    return complete && file.error() == QFileDevice::NoError;
+ }
+diff --git a/src/plasmacamera/sensormodes.h b/src/plasmacamera/sensormodes.h
+index 9c725b9..02d635d 100644
+--- a/src/plasmacamera/sensormodes.h
++++ b/src/plasmacamera/sensormodes.h
+@@ -29,6 +29,21 @@ inline std::optional<int> initialPowerLineFrequency(const QVariantMap &control,
+     return {};
+ }
+ 
++// A light sample can arrive after a mode change or manual selection.
++// Recheck the active sensor and the original choice at completion.
++inline bool acceptFlickerReply(const QVariantMap &control, int before, int measured, bool expired)
++{
++    if (expired || !control.value(QStringLiteral("sensorEnabled")).toBool()
++        || !control.value(QStringLiteral("writable")).toBool() || control.value(QStringLiteral("inactive")).toBool()
++        || before < 0 || before >= 3 || before == measured || (measured != 1 && measured != 2)
++        || control.value(QStringLiteral("current"), -1).toInt() != before) return false;
++    const auto modes = control.value(QStringLiteral("modes")).toList();
++    for (const auto &mode : modes) {
++        if (mode.toMap().value(QStringLiteral("value"), -1).toInt() == measured) return true;
++    }
++    return false;
++}
++
+ QVariantList kernelSensorModes(const QString &cameraId);
+ QVariantMap kernelPowerLineFrequency(const QString &cameraId);
+ bool setKernelPowerLineFrequency(const QString &cameraId, int mode);
+diff --git a/src/plasmacameramanager.cpp b/src/plasmacameramanager.cpp
+index 3c6566f..8fac56a 100644
+--- a/src/plasmacameramanager.cpp
++++ b/src/plasmacameramanager.cpp
+@@ -218,13 +218,6 @@ QSize PlasmaCameraManager::currentFrameSize() const
+     return m_currentFrame.size();
+ }
+ 
+-// Qt rotates a frame before mirroring it. Turning a mirrored frame with the
+-// display therefore takes the opposite direction, or quarter turns end upside down.
+-static int framePresentationRotation(int cameraRotation, int displayRotation, bool mirrored)
+-{
+-    return (mirrored ? cameraRotation + 360 - displayRotation : cameraRotation + displayRotation) % 360;
+-}
+-
+ int PlasmaCameraManager::currentFrameRotation() const
+ {
+     return framePresentationRotation(static_cast<int>(m_videoFrame.rotation()), m_displayRotation.value_or(0), m_videoFrame.mirrored());
+@@ -352,7 +345,7 @@ QList<int> PlasmaCameraManager::availableVideoResolutions() const
+ {
+     QList<int> resolutions{ResolutionAuto};
+     for (const auto resolution : {Resolution540p, Resolution720p, Resolution1080p, Resolution1440p, Resolution2160p}) {
+-        const QSize output = cameraFrameRect(recordingResolution(resolution), false, 1, m_frameAspectRatio).size();
++        const QSize output = cameraFrameRect(recordingResolution(resolution), false, 1, m_frameMode.aspect).size();
+         if (fitsRecordingFrame(m_framingSize, output)) {
+             resolutions.append(resolution);
+         }
+@@ -370,7 +363,7 @@ QList<int> PlasmaCameraManager::videoRatesForResolution(int resolution) const
+         return {};
+     }
+     auto rates = availableVideoRates();
+-    const QSize size = cameraFrameRect(recordingResolution(static_cast<Resolution>(resolution)), false, 1, m_frameAspectRatio).size();
++    const QSize size = cameraFrameRect(recordingResolution(static_cast<Resolution>(resolution)), false, 1, m_frameMode.aspect).size();
+     if (size.isEmpty() || !m_plasmaCamera) {
+         return rates;
+     }
+@@ -410,8 +403,9 @@ bool PlasmaCameraManager::isSavingVideo() const
+ 
+ void PlasmaCameraManager::startRecordingVideo()
+ {
+-    if (m_previewOnly || !m_recorder || !m_plasmaCamera || !m_videoFrame.isValid() || isRecordingVideo() || isSavingVideo()
+-        || m_frameAspectRatio != m_plasmaCamera->frameAspectRatio()
++    if (m_frameMode.reduced || !m_recorder || !m_plasmaCamera || !isReadyForCapture() || m_plasmaCamera->busy()
++        || !m_videoFrame.isValid() || isRecordingVideo() || isSavingVideo()
++        || m_frameMode.aspect != m_plasmaCamera->frameAspectRatio()
+         || (m_plasmaCamera->insetEnabled() && !m_plasmaCamera->insetReady())) {
+         return;
+     }
+@@ -442,7 +436,7 @@ void PlasmaCameraManager::startRecordingVideo()
+     }
+     const auto directory = PlasmaLibcameraUtils::defaultDirectory(QStandardPaths::MoviesLocation);
+     m_recordingFile.setFileName(generateFileName(directory, QStringLiteral("video_"), QStringLiteral("mp4")));
+-    if (!m_recordingFile.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
++    if (!m_recordingFile.open(QIODevice::ReadWrite | QIODevice::NewOnly)) {
+         setError(0, ResourceError, m_recordingFile.errorString());
+         return;
+     }
+@@ -481,9 +475,13 @@ void PlasmaCameraManager::finishRecording()
+         return;
+     }
+     m_recorder->setOutputDevice(nullptr);
+-    if (finishRecordingFile(m_recordingFile) && isSavingVideo() && m_recorder->error() == QMediaRecorder::NoError) {
++    const bool complete = finishRecordingFile(m_recordingFile);
++    if (!isSavingVideo() || m_recorder->error() != QMediaRecorder::NoError) return;
++    if (complete && m_lastVideoTimestamp >= 0) {
+         ++m_recentRevision;
+         rememberCapture(m_recordingFile.fileName());
++    } else {
++        setError(0, ResourceError, i18n("Could not finish saving the video. Check the available storage."));
+     }
+ }
+ 
+@@ -515,23 +513,36 @@ int PlasmaCameraManager::captureImageToFile(const QString &location)
+     return captureImageInternal(false, location);
+ }
+ 
+-void PlasmaCameraManager::setReadyForCapture(const bool ready)
++void PlasmaCameraManager::setReadyForCapture(const bool available)
+ {
+-    qDebug() << "PlasmaCameraManager::setReadyForCapture" << ready;
++    if (!available) {
++        // A camera removal must not let a timer continue encoding a frozen
++        // frame. Hiding a recording viewfinder does not remove the camera.
++        if (isRecordingVideo()) stopRecordingVideo();
++        m_currentFrame = {};
++        m_displayFrame = {};
++        m_stabilizedFrame = {};
++        m_videoFrame = QVideoFrame{};
++        m_frameMode = {};
++        if (m_framingSize.isValid()) {
++            m_framingSize = {};
++            Q_EMIT videoCapabilitiesChanged();
++        }
++        if (m_videoSink) m_videoSink->setVideoFrame(QVideoFrame{});
++        Q_EMIT viewfinderFrameChanged();
++    }
++    refreshCaptureState();
++}
+ 
++void PlasmaCameraManager::refreshCaptureState()
++{
++    // Running only means that requests were queued. A reduced photo preview
++    // can trigger a full still, but must never become a video or document.
++    const bool ready = m_plasmaCamera && m_plasmaCamera->isAvailable() && m_videoFrame.isValid()
++        && m_frameMode.matches(m_plasmaCamera->normalFraming(), m_plasmaCamera->frameAspectRatio(), m_plasmaCamera->photoPreview());
+     if (m_readyForCapture != ready) {
+         m_readyForCapture = ready;
+-        if (!ready && !isRecordingVideo() && !isSavingVideo()) {
+-            // Do not retain a frame from a previous session behind the lock
+-            // screen, or let it become the first frame of a new recording.
+-            m_currentFrame = {};
+-            m_displayFrame = {};
+-            m_stabilizedFrame = {};
+-            m_videoFrame = QVideoFrame{};
+-            m_previewOnly = false;
+-            if (m_videoSink) m_videoSink->setVideoFrame(QVideoFrame{});
+-            Q_EMIT viewfinderFrameChanged();
+-        }
++        qDebug() << "PlasmaCameraManager::setReadyForCapture" << isReadyForCapture();
+         Q_EMIT readyForCaptureChanged(isReadyForCapture());
+     }
+ }
+@@ -579,10 +590,14 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)
+ {
+     if (plasmaCamera != m_plasmaCamera) {
+         if (m_plasmaCamera) {
++            setReadyForCapture(false);
+             m_plasmaCamera->setRecordingFrames(false);
+             m_plasmaCamera->setDisplayFrames(false);
+             disconnect(m_plasmaCamera, &PlasmaCamera::fpsChanged, this, &PlasmaCameraManager::videoCapabilitiesChanged);
+             disconnect(m_plasmaCamera, &PlasmaCamera::availableChanged, this, &PlasmaCameraManager::setReadyForCapture);
++            disconnect(m_plasmaCamera, &PlasmaCamera::photoPreviewChanged, this, &PlasmaCameraManager::refreshCaptureState);
++            disconnect(m_plasmaCamera, &PlasmaCamera::frontWideAngleChanged, this, &PlasmaCameraManager::refreshCaptureState);
++            disconnect(m_plasmaCamera, &PlasmaCamera::frameAspectRatioChanged, this, &PlasmaCameraManager::refreshCaptureState);
+             disconnect(m_plasmaCamera, &PlasmaCamera::settingsChanged, this, &PlasmaCameraManager::setSettings);
+             disconnect(m_plasmaCamera, &PlasmaCamera::viewFinderFrame, this, &PlasmaCameraManager::processViewfinderFrame);
+             disconnect(m_plasmaCamera, &PlasmaCamera::stillCaptured, this, &PlasmaCameraManager::processCaptureImage);
+@@ -597,6 +612,9 @@ void PlasmaCameraManager::setPlasmaCamera(PlasmaCamera *plasmaCamera)
+             plasmaCamera->setDisplayFrames(m_videoSink != nullptr);
+             connect(plasmaCamera, &PlasmaCamera::fpsChanged, this, &PlasmaCameraManager::videoCapabilitiesChanged);
+             connect(plasmaCamera, &PlasmaCamera::availableChanged, this, &PlasmaCameraManager::setReadyForCapture);
++            connect(plasmaCamera, &PlasmaCamera::photoPreviewChanged, this, &PlasmaCameraManager::refreshCaptureState);
++            connect(plasmaCamera, &PlasmaCamera::frontWideAngleChanged, this, &PlasmaCameraManager::refreshCaptureState);
++            connect(plasmaCamera, &PlasmaCamera::frameAspectRatioChanged, this, &PlasmaCameraManager::refreshCaptureState);
+             connect(plasmaCamera, &PlasmaCamera::settingsChanged, this, &PlasmaCameraManager::setSettings);
+             connect(plasmaCamera, &PlasmaCamera::viewFinderFrame, this, &PlasmaCameraManager::processViewfinderFrame);
+             connect(plasmaCamera, &PlasmaCamera::stillCaptured, this, &PlasmaCameraManager::processCaptureImage);
+@@ -694,8 +712,9 @@ void PlasmaCameraManager::setRecorder(QMediaRecorder *recorder)
+             if (m_recordingClock.isValid()) {
+                 m_recordingTimeline.stopSegment(m_recordingClock.nsecsElapsed() / 1000);
+             }
+-            if (videoPaused() && m_recordingAudio) {
+-                m_recordingAudio->suspend();
++            if (videoPaused()) {
++                // Silent video and slow motion also need the clock on resume.
++                if (m_recordingAudio) m_recordingAudio->suspend();
+                 m_microphoneLevel = 0;
+                 Q_EMIT microphoneLevelChanged();
+             } else {
+@@ -768,7 +787,7 @@ void PlasmaCameraManager::updateRecorderSettings()
+     // Set the resolution
+     const auto choices = availableVideoResolutions();
+     const Resolution resolution = m_videoResolution == ResolutionAuto ? static_cast<Resolution>(choices.last()) : m_videoResolution;
+-    QSize size = cameraFrameRect(recordingResolution(resolution), false, 1, m_frameAspectRatio).size();
++    QSize size = cameraFrameRect(recordingResolution(resolution), false, 1, m_frameMode.aspect).size();
+     if (m_videoFrame.height() > m_videoFrame.width()) {
+         size.transpose();
+     }
+@@ -887,16 +906,20 @@ void PlasmaCameraManager::setIsSavingVideo(bool isSavingVideo)
+ 
+ void PlasmaCameraManager::processViewfinderFrame(const QImage &image, bool normalFraming, double aspect, const QImage &display, bool previewOnly)
+ {
+-    if (image.isNull() || (previewOnly && isRecordingVideo()) || normalFraming != m_plasmaCamera->normalFraming() || aspect != m_plasmaCamera->frameAspectRatio()) {
++    const preview::FrameMode mode{normalFraming, aspect, previewOnly};
++    if (!m_plasmaCamera || !m_plasmaCamera->isAvailable() || image.isNull()
++        || !mode.matches(m_plasmaCamera->normalFraming(), m_plasmaCamera->frameAspectRatio(),
++                         m_plasmaCamera->photoPreview() && !isRecordingVideo())) {
+         return;
+     }
++    QVideoFrame frame(image);
++    if (!frame.isValid()) return;
+ 
+     const double zoom = m_plasmaCamera->zoom();
+     const QSize framingSize(2 * qRound(image.width() * zoom / 2), 2 * qRound(image.height() * zoom / 2));
+-    m_previewOnly = previewOnly;
+-    if (!previewOnly && (aspect != m_frameAspectRatio || std::abs(framingSize.width() - m_framingSize.width()) > 8
++    const auto previous = std::exchange(m_frameMode, mode);
++    if (!previewOnly && (previous.reduced || aspect != previous.aspect || std::abs(framingSize.width() - m_framingSize.width()) > 8
+         || std::abs(framingSize.height() - m_framingSize.height()) > 8)) {
+-        m_frameAspectRatio = aspect;
+         m_framingSize = framingSize;
+         Q_EMIT videoCapabilitiesChanged();
+     }
+@@ -908,11 +931,11 @@ void PlasmaCameraManager::processViewfinderFrame(const QImage &image, bool norma
+     if (!previewOnly && m_documentScanner.armed()) {
+         m_documentScanner.submit(display.isNull() ? image : display);
+     }
+-    m_frameNormalFraming = normalFraming;
+-    m_videoFrame = QVideoFrame(image);
++    m_videoFrame = std::move(frame);
+     m_videoFrame.setRotation(static_cast<QtVideo::Rotation>(m_plasmaCamera->softwareRotationDegrees()));
+     m_videoFrame.setMirrored(m_plasmaCamera->mirrorOutput());
+     m_frameRecorded = false;
++    refreshCaptureState();
+     publishViewfinderFrame();
+     if (m_recordingSlowMotion && isRecordingVideo() && !videoPaused()) {
+         processVideoFrame();
+@@ -1022,8 +1045,8 @@ void PlasmaCameraManager::captureDocumentPage()
+ 
+ void PlasmaCameraManager::startPanorama()
+ {
+-    if (m_previewOnly || !isReadyForCapture() || !m_plasmaCamera || !m_plasmaCamera->isAvailable() || m_plasmaCamera->busy() || isRecordingVideo()
+-        || isSavingVideo() || m_frameAspectRatio != 0) {
++    if (m_frameMode.reduced || !isReadyForCapture() || !m_plasmaCamera || !m_plasmaCamera->isAvailable() || m_plasmaCamera->busy() || isRecordingVideo()
++        || isSavingVideo() || m_frameMode.aspect != 0) {
+         return;
+     }
+     m_panorama.start(m_currentFrame, currentFrameRotation(), currentFrameMirrored());
+@@ -1031,12 +1054,7 @@ void PlasmaCameraManager::startPanorama()
+ 
+ void PlasmaCameraManager::processCaptureImage(const QImage &frame, int cameraRotation)
+ {
+-    QTransform transform;
+-    // Match the viewfinder by mirroring around the vertical axis of the rotated frame.
+-    if (m_plasmaCamera->mirrorOutput()) {
+-        transform.scale(-1, 1);
+-    }
+-    transform.rotate(framePresentationRotation(cameraRotation, m_captureDisplayRotation, m_plasmaCamera->mirrorOutput()));
++    const auto transform = stillPresentation(cameraRotation, m_captureDisplayRotation, m_captureMirrored);
+     if (std::exchange(m_captureDocument, false)) {
+         m_documentScanner.preparePage(frame.transformed(transform));
+         return;
+@@ -1191,8 +1209,8 @@ QImage PlasmaCameraManager::stabilizeVideoFrame(const QImage &image)
+ 
+ void PlasmaCameraManager::processVideoFrame()
+ {
+-    if (m_previewOnly || !m_recordingClock.isValid() || !m_plasmaCamera || !m_videoFrame.isValid()
+-        || m_frameNormalFraming != m_plasmaCamera->normalFraming()
++    if (!m_recordingClock.isValid() || !m_plasmaCamera || !m_videoFrame.isValid()
++        || !m_frameMode.matches(m_plasmaCamera->normalFraming(), m_plasmaCamera->frameAspectRatio(), false)
+         || (m_recordingSlowMotion && m_frameRecorded)) {
+         return;
+     }
+@@ -1317,7 +1335,7 @@ int PlasmaCameraManager::captureImageInternal(bool document, const QString &loca
+ {
+     const int newImageCaptureId = m_imageCaptureNum + 1;
+ 
+-    if (!isReadyForCapture() || !m_plasmaCamera || m_plasmaCamera->busy()) {
++    if (!isReadyForCapture() || !m_plasmaCamera || m_plasmaCamera->busy() || (document && m_frameMode.reduced)) {
+         setError(
+             newImageCaptureId,
+             NotReadyError,
+@@ -1326,6 +1344,7 @@ int PlasmaCameraManager::captureImageInternal(bool document, const QString &loca
+     }
+ 
+     m_captureDisplayRotation = m_displayRotation.value_or(static_cast<int>(m_orientationSensorDegrees));
++    m_captureMirrored = m_plasmaCamera->mirrorOutput();
+     m_imageCaptureNum = newImageCaptureId;
+     // A second tap rejected above must not rename the shot in flight.
+     m_imageCaptureFileName = location;
+diff --git a/src/plasmacameramanager.h b/src/plasmacameramanager.h
+index c737bbc..10d8504 100644
+--- a/src/plasmacameramanager.h
++++ b/src/plasmacameramanager.h
+@@ -27,6 +27,7 @@
+ #include "plasmacamera/barcodescanner.h"
+ #include "plasmacamera/documentscanner.h"
+ #include "plasmacamera/recordingtimeline.h"
++#include "plasmacamera/previewmode.h"
+ #include "plasmacamera/recordinggyro.h"
+ 
+ class WaylandOutputOrientation;
+@@ -181,7 +182,7 @@ public:
+     QMediaRecorder *recorder() const;
+     QAudioInput *audioInput() const;
+     QImage currentFrame() const;
+-    bool frameNormalFraming() const { return m_frameNormalFraming; }
++    bool frameNormalFraming() const { return m_frameMode.normal; }
+     QSize currentFrameSize() const;
+     int currentFrameRotation() const;
+     bool currentFrameMirrored() const;
+@@ -266,7 +267,7 @@ public Q_SLOTS:
+      */
+     int captureImageToFile(const QString &location = QString());
+ 
+-    void setReadyForCapture(bool ready);
++    void setReadyForCapture(bool available);
+ 
+     void setFileFormat(FileFormat fileFormat);
+     void setFilenamePattern(FilenamePattern filenamePattern);
+@@ -296,6 +297,7 @@ private Q_SLOTS:
+ 
+     // image processing
+     void processViewfinderFrame(const QImage &image, bool normalFraming, double aspect, const QImage &display, bool previewOnly);
++    void refreshCaptureState();
+     void publishViewfinderFrame();
+     void updateViewfinderRotation();
+     void processCaptureImage(const QImage &frame, int cameraRotation);
+@@ -354,7 +356,7 @@ private:
+     PlasmaCamera *m_plasmaCamera = nullptr;
+ 
+     QImage m_currentFrame;
+-    bool m_previewOnly = false;
++    preview::FrameMode m_frameMode;
+     QImage m_displayFrame;
+     QSize m_lastFrameSize;
+     int m_lastRotation = -1;
+@@ -382,8 +384,6 @@ private:
+     int m_insetRotation = 0;
+     bool m_insetMirrored = false;
+     bool m_recordingWithInset = false;
+-    bool m_frameNormalFraming = false;
+-    double m_frameAspectRatio = 0;
+     QPointer<QVideoSink> m_videoSink;
+     QPointer<QWindow> m_viewfinderWindow;
+     QMetaObject::Connection m_screenChanged;
+@@ -392,6 +392,7 @@ private:
+ #endif
+     std::optional<int> m_displayRotation;
+     int m_captureDisplayRotation = 0;
++    bool m_captureMirrored = false;
+     bool m_frameRecorded = false;
+ 
+     QFile m_recordingFile;
+diff --git a/tests/optics.cpp b/tests/optics.cpp
+index edb265a..4a83db2 100644
+--- a/tests/optics.cpp
++++ b/tests/optics.cpp
+@@ -180,6 +180,28 @@ static void mainsSelection()
+     control[QStringLiteral("writable")] = false;
+     CHECK(!initialPowerLineFrequency(control, -1, zone));
+     CHECK(!initialPowerLineFrequency({}, 1, zone));
++    control[QStringLiteral("writable")] = true;
++    CHECK(!acceptFlickerReply(control, 0, 1, false)); // No rear sensor.
++    control[QStringLiteral("sensorEnabled")] = true;
++    CHECK(acceptFlickerReply(control, 0, 1, false));
++    CHECK(!acceptFlickerReply(control, 0, 1, true));
++    CHECK(!acceptFlickerReply(control, 0, 3, false));
++    CHECK(!acceptFlickerReply(control, 0, 0, false));
++    control[QStringLiteral("current")] = 1;
++    CHECK(acceptFlickerReply(control, 1, 2, false));
++    CHECK(!acceptFlickerReply(control, 0, 2, false));
++    CHECK(!acceptFlickerReply(control, 1, 1, false));
++    control[QStringLiteral("sensorEnabled")] = false;
++    CHECK(!acceptFlickerReply(control, 1, 2, false));
++    control[QStringLiteral("sensorEnabled")] = true;
++    control[QStringLiteral("inactive")] = true;
++    CHECK(!acceptFlickerReply(control, 1, 2, false));
++    control[QStringLiteral("inactive")] = false;
++    control[QStringLiteral("writable")] = false;
++    CHECK(!acceptFlickerReply(control, 1, 2, false));
++    control[QStringLiteral("writable")] = true;
++    control[QStringLiteral("modes")] = QVariantList{modes.first()};
++    CHECK(!acceptFlickerReply(control, 1, 2, false));
+ }
+ 
+ static void flickerSensor()
+diff --git a/tests/previewdelivery.cpp b/tests/previewdelivery.cpp
+index f17b8cf..4f1a771 100644
+--- a/tests/previewdelivery.cpp
++++ b/tests/previewdelivery.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ #include "plasmacamera/previewbuffer.h"
+ #include "plasmacamera/previewmode.h"
++#include "plasmacamera/framing.h"
+ #include "plasmacamera/previewqueue.h"
+ #include "plasmacamera/path.h"
+ #include "plasmacamera/stillwriter.h"
+@@ -22,6 +23,26 @@ int main(int argc, char **argv)
+     if (!home.isValid() || !qputenv("HOME", QFile::encodeName(home.path()))) return 23;
+     QCoreApplication app(argc, argv);
+     if (QDir::homePath() != home.path()) return 23;
++    QImage pattern(3, 2, QImage::Format_RGB32);
++    pattern.setColorSpace(QColorSpace::SRgb);
++    for (int y = 0; y < pattern.height(); ++y)
++        for (int x = 0; x < pattern.width(); ++x)
++            pattern.setPixel(x, y, qRgb(120 * x, 180 * y, x + y));
++    // Compare the final image with independent camera, mirror and display
++    // operations. The asymmetric pattern detects an extra turn or flip.
++    for (int camera : {0, 90, 180, 270}) {
++        for (int display : {0, 90, 180, 270}) {
++            for (bool mirror : {false, true}) {
++                auto expected = pattern.transformed(QTransform().rotate(camera));
++                if (mirror) expected = expected.flipped(Qt::Horizontal);
++                expected = expected.transformed(QTransform().rotate(display));
++                const auto saved = pattern.transformed(stillPresentation(camera, display, mirror));
++                // Qt may use premultiplied ARGB for a mirrored quarter turn.
++                if (saved.convertToFormat(expected.format()) != expected
++                    || saved.colorSpace() != pattern.colorSpace()) return 41;
++            }
++        }
++    }
+     preview::PhotoPreview mode;
+     const QSize fullSize(4200, 3120), smallSize(2096, 1560);
+     if (mode.canEnter(fullSize, true, true)) return 1;
+@@ -40,6 +61,19 @@ int main(int argc, char **argv)
+     if (mode.acceptFrame() || mode.acceptFrame() || !mode.acceptFrame()) return 1;
+     mode.reset();
+     if (!mode.canEnter(fullSize, true, true) || !mode.acceptFrame()) return 1;
++    // The latest reduced frame may still be visible while the worker is
++    // restoring the full stream. Neither a new crop nor video can use it.
++    for (bool normal : {false, true}) {
++        for (double aspect : {0., 1., 16. / 9.}) {
++            for (bool reduced : {false, true}) {
++                const preview::FrameMode frameMode{normal, aspect, reduced};
++                if (!frameMode.matches(normal, aspect, true)
++                    || frameMode.matches(normal, aspect, false) == reduced
++                    || frameMode.matches(!normal, aspect, true)
++                    || frameMode.matches(normal, aspect + 1, true)) return 42;
++            }
++        }
++    }
+     PreviewQueue queue;
+     QList<int> delivered;
+     const auto publish = [&](int number) {
+diff --git a/tests/recordingtimeline.cpp b/tests/recordingtimeline.cpp
+index e899255..8373540 100644
+--- a/tests/recordingtimeline.cpp
++++ b/tests/recordingtimeline.cpp
+@@ -36,15 +36,50 @@ int main()
+     check(dir.isValid(), "Temporary directory");
+     const auto path = dir.filePath(QStringLiteral("video_0014.mp4"));
+     QFile file(path);
+-    const auto create = QIODevice::NewOnly | QIODevice::WriteOnly;
++    const auto create = QIODevice::NewOnly | QIODevice::ReadWrite;
+     check(file.open(create) && !finishRecordingFile(file) && !file.exists(), "Empty attempt");
+-    check(file.open(create) && file.write("mp4") == 3 && finishRecordingFile(file) && file.size() == 3, "Nonempty attempt");
++    check(file.open(create) && file.write("mp4") == 3 && !finishRecordingFile(file)
++          && !file.isOpen() && file.size() == 3, "Incomplete data reported as a saved video");
+     check(!file.open(create) && !finishRecordingFile(file) && file.size() == 3, "Existing file");
+     file.setFileName(dir.filePath(QStringLiteral("video_0015.mp4")));
+     check(file.open(create), "Second recording");
+     QFile replacement(file.fileName());
+     check(QFile::rename(file.fileName(), dir.filePath(QStringLiteral("moved"))) && replacement.open(create), "Replace path");
+     check(!finishRecordingFile(file) && replacement.exists(), "Unrelated empty replacement");
++    const auto atom = [](QByteArray type, const QByteArray &data, bool large = false) {
++        QByteArray box(large ? 16 : 8, 0);
++        qToBigEndian<quint32>(large ? 1U : quint32(data.size() + 8), box.data());
++        box.replace(4, 4, type);
++        if (large) qToBigEndian<quint64>(quint64(data.size() + 16), box.data() + 8);
++        return box + data;
++    };
++    // Synthetic MP4 structure. Decoder and media contents are outside this gate.
++    const auto format = atom("ftyp", QByteArray("isom0000"));
++    const auto index = atom("moov", atom("mvhd", "clock") + atom("trak", "track"));
++    const auto media = atom("mdat", "video");
++    const auto movie = format + media + index;
++    int attempt = 0;
++    const auto finish = [&](const QByteArray &data, bool success) {
++        QFile recording(dir.filePath(QString::number(++attempt)));
++        check(recording.open(create) && recording.write(data) == data.size(), "Write fixture");
++        check(finishRecordingFile(recording) == success && !recording.isOpen(), "Recording completion");
++        check(recording.size() == data.size(), "Preserve partial media for recovery");
++    };
++    finish(movie, true);
++    finish(format + index + atom("mdat", "video", true), true);
++    for (int n = 1; n < movie.size(); ++n) finish(movie.left(n), false);
++    finish(index + media, false);
++    finish(format + index, false);
++    finish(format + atom("mdat", {}) + index, false);
++    finish(format + media + atom("moov", atom("mvhd", "clock")), false);
++    finish(format + media + atom("moov", atom("trak", "track")), false);
++    finish(format + media + atom("moov", atom("mvhd", "clock") + atom("trak", "data").chopped(1)), false);
++    finish(format + media + index + index, false);
++    finish(format + index + QByteArray::fromHex("000000006d646174ff"), true);
++    finish(format + media + QByteArray::fromHex("000000016d6f6f76ffffffffffffffff"), false);
++    finish(format + media + QByteArray::fromHex("000000076d6f6f76"), false);
++    finish(format + media + QByteArray::fromHex("000000016d6f6f76"), false);
++    finish(movie + QByteArray("junk"), false);
+     const auto array = "alsa_input.platform-sound.HiFi";
+     check(videoMicrophone(array, array, true) == "uke.video.front.alsa_input.platform-sound.HiFi", "Front pairing");
+     check(videoMicrophone(array, array, false) == "uke.video.rear.alsa_input.platform-sound.HiFi", "Rear pairing");
