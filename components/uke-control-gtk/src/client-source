@@ -9,10 +9,17 @@ mkdir -p "$dest"/{data,src/tui}
 install -m644 "$source_dir"/ukectl/src/{actions,charge_thresholds,output,process,state}.rs "$dest/src"
 install -m644 "$source_dir"/ukectl/src/tui/{display,fixture,menu,mod,options,process,receipt,review,text}.rs "$dest/src/tui"
 sed -i '/^pub mod \(terminal\|touch\);$/d' "$dest/src/tui/mod.rs"
-# The strict JSON decoder is also used for snapshots in the full backend.
-sed -n '1p;/^use serde/p;/^use std::fmt;/p;/^const MAX_FILE:/,/^pub(crate) fn read_bounded/{ /^pub(crate) fn read_bounded/!p; }' \
-    "$source_dir/ukectl/src/overview.rs" | sed 's/{json, Map, Value}/{Map, Value}/' >"$dest/src/overview.rs"
-grep -q 'fn parse_strict(' "$dest/src/overview.rs"
+# Take the same strict decoder as the shared display and fixture readers.
+if [[ -f $source_dir/ukectl/src/strict_json.rs ]]; then
+    decoder=strict_json
+    install -m644 "$source_dir/ukectl/src/strict_json.rs" "$dest/src/"
+else
+    # Older Control releases kept the decoder in the overview provider.
+    decoder=overview
+    sed -n '1p;/^use serde/p;/^use std::fmt;/p;/^const MAX_FILE:/,/^pub(crate) fn read_bounded/{ /^pub(crate) fn read_bounded/!p; }' \
+        "$source_dir/ukectl/src/overview.rs" | sed 's/{json, Map, Value}/{Map, Value}/' >"$dest/src/overview.rs"
+fi
+grep -q 'fn parse_strict(' "$dest/src/$decoder.rs"
 if ! grep -q '"sensor_source"' "$dest/src/actions.rs"; then
     sed -n '/^diff --git a\/ukectl\/src\/actions.rs /,/^diff --git a\/ukectl\/src\/help.rs /{ /src\/help.rs /!p; }' \
         "$source_dir/packaging/releases/3.47.0/uke-selected-sensor-observation.patch" |
@@ -26,13 +33,13 @@ sed -i 's|"/usr/bin/uke-control"|"/usr/bin/ukectl"|g' "$dest/src/actions.rs"
 # ownership and termination remain in the common Control client.
 install -Dm644 "$(dirname "$0")/gtk_wait.rs" "$dest/src/tui/process/gtk_wait.rs"
 printf '\nmod gtk_wait;\n' >>"$dest/src/tui/process.rs"
-cat >"$dest/src/lib.rs" <<'RS'
+cat >"$dest/src/lib.rs" <<RS
 // SPDX-License-Identifier: MIT
 // The shared modules also contain command-line functions unused by GTK.
 #![allow(dead_code)]
 mod actions;
 mod charge_thresholds;
-mod overview;
+mod $decoder;
 mod output;
 mod process;
 pub use process::capture_stdout_quiet;
@@ -47,6 +54,10 @@ version = "$version"
 edition = "2021"
 license = "MIT"
 publish = false
+# Shared state code has a backend-only file module. This client has no
+# backend feature, even when built with --all-features.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("backend"))'] }
 [dependencies]
 libc = "0.2"
 serde = "1"

@@ -8,11 +8,11 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 use std::thread;
 use std::time::{Duration, Instant};
+use uke_gtk_providers::process::capture_stdout_quiet_until;
 
 fn bounded(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     let mut data = Vec::new();
@@ -207,68 +207,30 @@ fn tag_info(device: &Path) -> io::Result<[u32; 8]> {
     Ok(info)
 }
 
-fn helper_output(child: &mut Child, deadline: Instant) -> Result<Value, &'static str> {
-    let mut stream = child.stdout.take().ok_or("helper_start_failed")?;
-    let descriptor = stream.as_raw_fd();
-    let flags = unsafe { libc::fcntl(descriptor, libc::F_GETFL) };
-    if flags < 0 || unsafe { libc::fcntl(descriptor, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
-        return Err("helper_start_failed");
-    }
-    let mut data = Vec::new();
-    let mut eof = false;
-    while Instant::now() < deadline {
-        let mut buf = [0u8; 4096];
-        if !eof {
-            match stream.read(&mut buf) {
-                Ok(0) => eof = true,
-                Ok(n) => {
-                    if n > 65536 - data.len() {
-                        return Err("helper_output_too_large");
-                    }
-                    data.extend_from_slice(&buf[..n]);
-                    continue;
-                }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-                Err(_) => return Err("helper_invalid_output"),
-            }
-        }
-        if eof {
-            if let Some(status) = child.try_wait().map_err(|_| "helper_invalid_output")? {
-                let mut value: Value = serde_json::from_slice(&data).map_err(|_| "helper_invalid_output")?;
-                let object = value.as_object_mut().filter(|object| !object.is_empty())
-                    .ok_or("helper_invalid_output")?;
-                object.insert("exit_status".into(), status.code().unwrap_or(1).into());
-                return Ok(value);
-            }
-            thread::sleep(Duration::from_millis(10));
-        } else {
-            let mut poll = libc::pollfd { fd: descriptor, events: libc::POLLIN, revents: 0 };
-            let remaining = deadline.saturating_duration_since(Instant::now()).as_millis() as i32;
-            unsafe { libc::poll(&mut poll, 1, remaining) };
-        }
-    }
-    Err("helper_timeout")
-}
-
 const CHARGE_HELPER_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn charge_helper_before(program: &str, arguments: &[&str], deadline: Instant) -> Value {
-    let child = Command::new(program).args(arguments)
-        .env_clear().env("PATH", "/usr/sbin:/usr/bin").env("LANG", "C.UTF-8")
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0).spawn();
-    let Ok(mut child) = child else { return json!({"error": "helper_start_failed"}) };
-    match helper_output(&mut child, deadline) {
-        Ok(value) => value,
+    let mut command = Command::new(program);
+    command.args(arguments).env_clear().env("PATH", "/usr/sbin:/usr/bin").env("LANG", "C.UTF-8");
+    let (status, data) = match capture_stdout_quiet_until(&mut command, deadline, 65_536) {
+        Ok(reply) => reply,
         Err(error) => {
-            if child.try_wait().ok().flatten().is_none() {
-                // The child has its own process group. Only this request's group is signalled.
-                unsafe { libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL) };
-                let _ = child.wait();
-            }
-            json!({"error": error})
+            let reason = match error.kind() {
+                io::ErrorKind::TimedOut => "helper_timeout",
+                io::ErrorKind::InvalidData => "helper_output_too_large",
+                _ => "helper_start_failed",
+            };
+            return json!({"error": reason});
         }
+    };
+    let Ok(Value::Object(mut fields)) = serde_json::from_slice(&data) else {
+        return json!({"error": "helper_invalid_output"});
+    };
+    if fields.is_empty() {
+        return json!({"error": "helper_invalid_output"});
     }
+    fields.insert("exit_status".into(), status.code().unwrap_or(1).into());
+    Value::Object(fields)
 }
 
 fn charge_helper(program: &str, arguments: &[&str]) -> Value {
@@ -490,6 +452,49 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use std::os::unix::fs::{symlink, PermissionsExt};
+
+    #[test]
+    fn charge_reply_keeps_the_exact_limit_and_the_real_exit_code() {
+        let run = |script: &str| charge_helper("/bin/sh", &["-c", script]);
+        let exact = run(r#"printf '%65536s' '{"ok":true,"exit_status":0}'; printf ignored >&2; exit 69"#);
+        assert_eq!(exact, json!({"ok":true, "exit_status":69}));
+        let large = run(r#"printf '%65537s' '{"ok":true}'"#);
+        assert_eq!(large, json!({"error":"helper_output_too_large"}));
+        for script in ["printf '[]'", "printf '{}'", "printf bad", "printf '{}{}'", "exit 0"] {
+            assert_eq!(run(script), json!({"error":"helper_invalid_output"}));
+        }
+        let closed = run(r#"printf '{"ok":1}'; exec 1>&-; sleep 0.05; exit 5"#);
+        assert_eq!(closed, json!({"ok":1, "exit_status":5}));
+    }
+
+    #[test]
+    fn expired_charge_request_never_starts_a_helper() {
+        let missing = "/nonexistent/uke-charge-test";
+        assert_eq!(charge_helper(missing, &[]), json!({"error":"helper_start_failed"}));
+        assert_eq!(charge_helper_before(missing, &[], Instant::now()), json!({"error":"helper_timeout"}));
+    }
+
+    #[test]
+    fn charge_timeout_stops_the_writer_even_if_its_parent_already_exited() {
+        let dir = env::temp_dir().join(format!("uke-charge-timeout-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let script = r#"
+            (sleep 0.8; printf late >"$1/late") &
+            printf ready >"$1/ready"
+            exit 0
+        "#;
+        let answer = charge_helper_before(
+            "/bin/sh", &["-c", script, "fixture", dir.to_str().unwrap()],
+            Instant::now() + Duration::from_millis(400),
+        );
+        thread::sleep(Duration::from_millis(900));
+        let started = dir.join("ready").exists();
+        let late = dir.join("late").exists();
+        fs::remove_dir_all(dir).unwrap();
+        assert!(started);
+        assert_eq!(answer, json!({"error":"helper_timeout"}));
+        assert!(!late, "a writer survived after the charge query timed out");
+    }
 
     #[test]
     fn reports_only_bound_liquid_protection_cache() {

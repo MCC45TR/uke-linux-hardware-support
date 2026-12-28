@@ -31,6 +31,19 @@ pub fn capture_stdout_quiet(
     collect(command, timeout, limit, open_pidfd, Stderr::Discard)?.into_capture()
 }
 
+/// Keep the caller's fixed environment and the original deadline across
+/// retries. Only stdout is part of the helper's reply.
+pub fn capture_stdout_quiet_until(
+    command: &mut Command,
+    deadline: Instant,
+    limit: usize,
+) -> io::Result<(ExitStatus, Vec<u8>)> {
+    if Instant::now() >= deadline {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    collect_until(command, deadline, limit, open_pidfd, Stderr::Discard)?.into_capture()
+}
+
 pub fn report(command: &mut Command, timeout: Duration, limit: usize) -> (u8, Vec<u8>) {
     let report = bounded_report(command, timeout, limit);
     (report.status, report.output)
@@ -116,6 +129,22 @@ fn collect(
     stderr: Stderr,
 ) -> io::Result<Collected> {
     let deadline = Instant::now() + timeout;
+    let explicit_locale = command.get_envs()
+        .any(|(key, value)| key == "LC_ALL" && value.is_some());
+    if !explicit_locale {
+        command.env("LC_ALL", "C");
+    }
+    command.env("SYSTEMD_COLORS", "0").env("SYSTEMD_PAGER", "cat");
+    collect_until(command, deadline, limit, pidfd, stderr)
+}
+
+fn collect_until(
+    command: &mut Command,
+    deadline: Instant,
+    limit: usize,
+    pidfd: impl FnOnce(libc::pid_t) -> Option<OwnedFd>,
+    stderr: Stderr,
+) -> io::Result<Collected> {
     let (reader, writer) = UnixStream::pair()?;
     reader.set_nonblocking(true)?;
     let stderr = match stderr {
@@ -124,17 +153,10 @@ fn collect(
         Stderr::Discard => Stdio::null(),
     };
     let writer = OwnedFd::from(writer);
-    let explicit_locale = command.get_envs()
-        .any(|(key, value)| key == "LC_ALL" && value.is_some());
-    if !explicit_locale {
-        command.env("LC_ALL", "C");
-    }
     let mut child = command
         .stdin(Stdio::null())
         .stdout(Stdio::from(writer))
         .stderr(stderr)
-        .env("SYSTEMD_COLORS", "0")
-        .env("SYSTEMD_PAGER", "cat")
         .process_group(0)
         .spawn()?;
     // Command retains the descriptors installed above. Close the parent's
