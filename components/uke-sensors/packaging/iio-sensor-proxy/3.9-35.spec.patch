@@ -1,0 +1,193 @@
+--- a/uke-iio-sensor-proxy.spec
++++ b/uke-iio-sensor-proxy.spec
+@@ -11,6 +11,9 @@
+ Source8: uke-libssc-0.4.4-26.fc46.src.rpm
+ Source9: 0006-native-heading-single-lease.patch
+ Source10: 0007-route-sensor-updates-to-subscribers.patch
++Source11: 0008-recover-from-ssc-startup-failures.patch
++Source12: 0012-block-ssc-waits-and-release-client-references.patch
++%global ssc_src %{_builddir}/uke-ssc-source
+ %global ssc_overlay %{_builddir}/uke-libssc-sdk
+ BuildRequires: rpm cpio coreutils grep
+ ExclusiveArch: aarch64
+@@ -27,9 +30,11 @@
+ BuildRequires:  umockdev
+ BuildRequires: gcc-c++ pkgconf-pkg-config pkgconfig(qmi-glib) protobuf-c
+ BuildRequires: meson >= 1.12.1
++BuildRequires: ninja-build binutils pkgconfig(libprotobuf-c) protobuf-c-compiler protobuf-compiler
++BuildRequires: libasan libubsan
+ Name: uke-iio-sensor-proxy
+ Version: 3.9
+-Release: 34%{?dist}
++Release: 35%{?dist}
+ License:        GPL-3.0-or-later
+ 
+ 
+@@ -42,12 +47,12 @@
+ 
+ 
+ Requires: libssc >= 0.4.4-3
+-Provides: libssc = 0.4.4-26.fc46
+-Provides: libssc%{?_isa} = 0.4.4-26.fc46
+-Provides: uke-libssc = 0.4.4-26.fc46
+-Provides: uke-libssc%{?_isa} = 0.4.4-26.fc46
++Provides: libssc = 0.4.4-35%{?dist}
++Provides: libssc%{?_isa} = 0.4.4-35%{?dist}
++Provides: uke-libssc = 0.4.4-35%{?dist}
++Provides: uke-libssc%{?_isa} = 0.4.4-35%{?dist}
+ Obsoletes: uke-libssc <= 0.4.4-26.fc46
+-Obsoletes: libssc < 0.4.4-26.fc46
++Obsoletes: libssc < 0.4.4-35%{?dist}
+ Conflicts: libssc
+ Provides: uke-iio-sensor-proxy(ssc) = 1
+ Provides: uke-iio-sensor-proxy(uke-dual-light) = 1
+@@ -76,7 +81,7 @@
+ 
+ %package -n uke-iio-sensor-proxy-docs
+ Version: 3.9
+-Release: 34%{?dist}
++Release: 35%{?dist}
+ License:        GFDL-1.1-or-later
+ Summary:        Documentation for uke-iio-sensor-proxy
+ BuildArch:      noarch
+@@ -93,13 +98,13 @@
+ 
+ %package -n uke-libssc-devel
+ Version: 0.4.4
+-Release: 34%{?dist}
++Release: 35%{?dist}
+ Summary: Development files for the Uke Qualcomm Sensor Core library
+ License: GPL-3.0-or-later
+-Requires: uke-iio-sensor-proxy%{?_isa} = 3.9-34%{?dist}
+-Provides: libssc-devel = 0.4.4-34%{?dist}
+-Provides: libssc-devel%{?_isa} = 0.4.4-34%{?dist}
+-Obsoletes: libssc-devel < 0.4.4-34%{?dist}
++Requires: uke-iio-sensor-proxy%{?_isa} = 3.9-35%{?dist}
++Provides: libssc-devel = 0.4.4-35%{?dist}
++Provides: libssc-devel%{?_isa} = 0.4.4-35%{?dist}
++Obsoletes: libssc-devel < 0.4.4-35%{?dist}
+ 
+ %description -n uke-libssc-devel
+ Headers, build metadata and the linker name for the Uke Sensor Core library.
+@@ -114,6 +119,21 @@
+ test "$(grep -Fc 'signature, key fingerprint: 2204a661ea630a5303500085538797e72a3e4eca: OK' "$trust/log")" = 2
+ %setup -q
+ rpmkeys --define "_dbpath $trust" --checksig %{SOURCE7} %{SOURCE8}
++set -o pipefail
++mkdir -p %{ssc_src}
++(
++cd %{ssc_src}
++rpm2cpio %{SOURCE8} | cpio -idm --quiet --no-absolute-filenames --no-preserve-owner
++tar -xf uke-libssc-0.4.4.tar.xz --no-same-owner
++inputs="$PWD/uke-libssc-0.4.4/inputs/libssc"
++echo "716d6bd6b34d2d753060c6b54c9a87e34fae75b724c763bf9ef487efa3621587  $inputs/libssc-v0.4.4.tar.gz" | sha256sum --check --strict
++tar -xf "$inputs/libssc-v0.4.4.tar.gz" --no-same-owner
++cd libssc
++for p in "$inputs"/000[1-8]-*.patch ../0009-*.patch ../001[01]-*.patch; do
++    /usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <"$p"
++done
++/usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <%{SOURCE12}
++)
+ mkdir -p %{ssc_overlay}/pkgconfig
+ (cd %{ssc_overlay};
+  for member in %{SOURCE1} %{SOURCE7}; do
+@@ -150,6 +170,7 @@
+ /usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <%{SOURCE6}
+ /usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <%{SOURCE9}
+ /usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <%{SOURCE10}
++/usr/bin/patch -p1 --fuzz=0 --no-backup-if-mismatch -f <%{SOURCE11}
+ 
+ cp %{_builddir}/uke-iio-sensor-proxy-3.9/inputs/iio-sensor-proxy/dual-light.h src/dual-light.h
+ mkdir -p native-contract
+@@ -160,6 +181,30 @@
+ 
+ %build
+ rpm -q meson
++set -o pipefail
++(
++cd %{ssc_src}/libssc
++meson setup build --prefix=/usr --libdir=lib64 --buildtype=plain --wrap-mode=nodownload -Dtests=false
++meson compile -C build -j%{_smp_build_ncpus}
++DESTDIR="$PWD/check-install" meson install -C build --no-rebuild
++old=%{ssc_overlay}/usr/lib64
++new=$PWD/check-install/usr/lib64
++diff -r %{ssc_overlay}/usr/include/libssc check-install/usr/include/libssc
++cmp "$old/pkgconfig/libssc.pc" "$new/pkgconfig/libssc.pc"
++test "$(readlink "$old/libssc.so")" = "$(readlink "$new/libssc.so")"
++for dir in "$old" "$new"; do
++    nm -D --defined-only "$dir/libssc.so.2" | awk '{print $2,$3}' | LC_ALL=C sort >"$dir/exports"
++    readelf -d "$dir/libssc.so.2" | awk '/SONAME|NEEDED/ {print $NF}' | LC_ALL=C sort >"$dir/needed"
++done
++test "$(wc -l <"$old/exports")" -eq 70
++cmp "$old/exports" "$new/exports"
++cmp "$old/needed" "$new/needed"
++readelf -lW "$new/libssc.so.2" | grep -F GNU_RELRO
++readelf -d "$new/libssc.so.2" | grep -F BIND_NOW
++echo '382a61dd767ccf2d2d7ccafdd6b4e892dd18bb95ae53fb60ce1175218b88c8f7  %{ssc_overlay}/usr/lib64/libssc.so.2' | sha256sum --check --strict
++install -m755 "$new/libssc.so.2" "$old/libssc.so.2"
++echo "SSC SDK and 70 exported symbols match the retained runtime"
++)
+ export PKG_CONFIG_PATH="%{ssc_overlay}/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+ (
+ cd "%{_builddir}/uke-iio-sensor-proxy-3.9/work/iio-sensor-proxy/iio-sensor-proxy-3.9"
+@@ -189,7 +234,9 @@
+ install -m644 %{ssc_overlay}/usr/lib64/pkgconfig/libssc.pc %{buildroot}%{_libdir}/pkgconfig/
+ set -o pipefail
+ mkdir -p %{buildroot}
+-(cd %{buildroot}; rpm2cpio %{SOURCE1} | cpio -idm --quiet --no-absolute-filenames --no-preserve-owner)
++install -Dm755 %{ssc_overlay}/usr/bin/ssccli %{buildroot}%{_bindir}/ssccli
++install -Dm644 %{ssc_overlay}/usr/share/licenses/uke-libssc/LICENSE %{buildroot}%{_datadir}/licenses/uke-libssc/LICENSE
++install -m755 %{ssc_overlay}/usr/lib64/libssc.so.2 %{buildroot}%{_libdir}/libssc.so.2
+ (
+ cd "%{_builddir}/uke-iio-sensor-proxy-3.9/work/iio-sensor-proxy/iio-sensor-proxy-3.9"
+ 
+@@ -200,6 +247,21 @@
+ )
+ 
+ %check
++set -o pipefail
++# RPM may remove debug information between install and check.
++(
++cd %{ssc_src}
++objcopy -O binary -j .text -j .rodata libssc/check-install/usr/lib64/libssc.so.2 from-build
++objcopy -O binary -j .text -j .rodata %{buildroot}%{_libdir}/libssc.so.2 from-payload
++test -s from-build
++cmp from-build from-payload
++nm -D --defined-only %{buildroot}%{_libdir}/libssc.so.2 | awk '{print $2,$3}' | LC_ALL=C sort >exports
++cmp %{ssc_overlay}/usr/lib64/exports exports
++)
++(
++cd %{ssc_src}/libssc
++bash tests/uke-retained.sh %{ssc_src}
++)
+ export LD_LIBRARY_PATH="%{ssc_overlay}/usr/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+ readelf -d %{buildroot}%{_libexecdir}/iio-sensor-proxy | grep -F 'libssc.so.2'
+ diff -r %{ssc_overlay}/usr/include/libssc %{buildroot}%{_includedir}/libssc
+@@ -207,7 +269,6 @@
+ test "$(readlink %{buildroot}%{_libdir}/libssc.so)" = "$(readlink %{ssc_overlay}/usr/lib64/libssc.so)"
+ (cd %{buildroot};
+ printf '%s\n' "a7aeb14509b6192b3f9ffb0455e8964d57e68c6bdbacb419ef134a1af5a58253  usr/bin/ssccli" \
+-"382a61dd767ccf2d2d7ccafdd6b4e892dd18bb95ae53fb60ce1175218b88c8f7  usr/lib64/libssc.so.2" \
+ "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  usr/share/licenses/uke-libssc/LICENSE" | sha256sum --check --strict)
+ (
+ cd "%{_builddir}/uke-iio-sensor-proxy-3.9/work/iio-sensor-proxy/iio-sensor-proxy-3.9"
+@@ -215,7 +276,7 @@
+ ./dual-light-test
+ gcc -std=gnu11 -O2 -UNDEBUG -Wall -Wextra -Werror src/uke-compass-test.c -o compass-test
+ timeout 6 ./compass-test
+-bash src/uke-client-test.sh redhat-linux-build
++bash src/uke-client-test.sh redhat-linux-build %{ssc_overlay}/usr/include/libssc
+ 
+     /usr/bin/meson test -C redhat-linux-build -j${RPM_BUILD_NCPUS} --print-errorlogs
+ grep -q '^#define HAS_LIBSSC "1"' redhat-linux-build/src/config.h
+@@ -365,6 +426,10 @@
+ %{_libdir}/pkgconfig/libssc.pc
+ 
+ %changelog
++* Mon Dec 28 2026 Uke Maintainers - 3.9-35
++- Block while waiting for sensor replies and release SSC clients on close.
++- Handle failed claims, early readings and device removal during startup.
++
+ * Sun Dec 27 2026 Uke Maintainers - 3.9-34
+ - Route changes to matching subscribers and finish pending requests when clients leave.
+ 
