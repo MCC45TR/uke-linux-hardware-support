@@ -1,0 +1,25 @@
+--- a/uke-core-meta.spec
++++ b/uke-core-meta.spec
+@@ -3 +3 @@
+-Version: 1.15.3
++Version: 1.15.4
+@@ -143,0 +144,2 @@
++Source53: 0020-video-activity.patch
++Source54: activity-idle.cpp
+@@ -223 +225 @@
+-Version: 1.15.3
++Version: 1.15.4
+@@ -339 +341 @@
+-Version: 1.15.3
++Version: 1.15.4
+@@ -372,0 +375 @@
++patch --batch --forward --fuzz=0 -p1 --no-backup-if-mismatch -d video-source/driver < %{SOURCE53}
+@@ -537,0 +541,4 @@
++    g++ -std=c++17 -O2 -Wall -Wextra -Werror -pthread -UNDEBUG -Isrc \
++        %{SOURCE54} src/uke-video-activity.cpp $(pkg-config --cflags --libs libsystemd) \
++        -Wl,--wrap=sd_bus_process,--wrap=sd_bus_send -o activity-idle-test
++    timeout -k 2s 20s dbus-run-session -- ./activity-idle-test
+@@ -736,0 +744,3 @@
++* Mon Dec 28 2026 Uke contributors - 1.15.4-1
++- Stop waking paused UHD video clients and preserve activity reports on resume.
++

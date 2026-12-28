@@ -121,3 +121,16 @@ make splash-srpm BASE_SRPM=/path/to/uke-core-meta-1.11.1-1.fc46.src.rpm \
 Omit `RPM_KEYDB` if the default RPM database trusts the signing key.
 The recipe verifies its parent and preserves all six outputs. It compares
 an existing source RPM byte for byte and leaves the boot image unchanged.
+
+## Video activity in Core Meta 1.15.4
+
+Rebuild from the signed Dev source RPM for Core Meta 1.15.3.
+
+```sh
+make video-activity-srpm BASE_SRPM=/path/to/uke-core-meta-1.15.3-1.fc46.src.rpm \
+    RPM_KEYDB=/path/to/dev-rpmdb outdir=/path/to/copr-rpms
+```
+
+The VA driver stops polling after playback pauses. The build checks
+pause, resume and retry behavior on a private session bus. The video
+service and its power policy keep their existing interfaces.

@@ -1,0 +1,170 @@
+Subject: [PATCH] Wake the UHD video policy client on activity and bus events
+
+Use a nonblocking eventfd at the start of a burst and at shutdown. Keep
+frame submission independent of the bus and coalesce later frames.
+Wait for the next renewal, expiry or bus event, including handshake
+deadlines. Bound transient failures and retry after disconnection.
+
+--- a/src/uke-video-activity.cpp
++++ b/src/uke-video-activity.cpp
+@@ -2,35 +2,108 @@
+ #include "uke-video-activity.hpp"
+ #include "uke-video-protocol.hpp"
+ #include <systemd/sd-bus.h>
++#include <sys/eventfd.h>
++#include <poll.h>
++#include <unistd.h>
++#include <algorithm>
+ #include <atomic>
++#include <cerrno>
+ #include <chrono>
++#include <climits>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <thread>
+
+ namespace irisva {
+ namespace {
+-std::int64_t now_usec() {
++constexpr std::uint64_t renew_usec = 500000, idle_usec = 800000;
++std::uint64_t now_usec() {
+     return std::chrono::duration_cast<std::chrono::microseconds>(
+         std::chrono::steady_clock::now().time_since_epoch()).count();
+ }
+ std::atomic<std::uint64_t> next_stream{1};
++
++// One nonblocking notification starts a burst. The fd also interrupts an
++// indefinite wait on destruction, including while the bus is unavailable.
++struct Wake {
++    const int fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
++    Wake() = default;
++    Wake(const Wake &) = delete;
++    Wake &operator=(const Wake &) = delete;
++    ~Wake() { if (fd >= 0) close(fd); }
++
++    void notify() const noexcept {
++        if (fd >= 0)
++            while (eventfd_write(fd, 1) < 0 && errno == EINTR) {}
++    }
++
++    bool wait(sd_bus *bus, std::uint64_t deadline) const noexcept {
++        pollfd fds[] = {{fd, POLLIN, 0}, {-1, 0, 0}};
++        if (bus) {
++            std::uint64_t timeout = UINT64_MAX;
++            const int events = sd_bus_get_events(bus);
++            fds[1].fd = sd_bus_get_fd(bus);
++            if (events < 0 || fds[1].fd < 0 || sd_bus_get_timeout(bus, &timeout) < 0)
++                return false;
++            fds[1].events = static_cast<short>(events);
++            deadline = std::min(deadline, timeout);
++        }
++        // Preserve bounded polling if the process cannot allocate an eventfd.
++        int delay = fd < 0 ? 100 : -1;
++        if (deadline != UINT64_MAX) {
++            const auto now = now_usec();
++            const auto left = deadline > now ? deadline - now : 0;
++            const int ms = static_cast<int>(std::min<std::uint64_t>(INT_MAX, left / 1000 + (left % 1000 != 0)));
++            delay = delay < 0 ? ms : std::min(delay, ms);
++        }
++        if (poll(fds, 2, delay) < 0) {
++            if (errno == EINTR) return true;
++            std::this_thread::sleep_for(std::chrono::milliseconds(100));
++            return false;
++        }
++        if (fds[0].revents & POLLIN) {
++            eventfd_t value;
++            while (eventfd_read(fd, &value) < 0 && errno == EINTR) {}
++        }
++        return !(fds[1].revents & (POLLERR | POLLHUP | POLLNVAL));
++    }
++};
+ }
+ struct VideoActivity::Impl {
+     const unsigned width, height;
+     const std::uint64_t stream = next_stream.fetch_add(1);
+-    std::atomic<std::int64_t> touched{0};
++    std::atomic<std::uint64_t> touched{0};
+     std::atomic<bool> stop{false};
++    Wake wake;
+     std::thread worker;
+     Impl(unsigned w, unsigned h) : width(w), height(h), worker([this] { run(); }) {}
+-    ~Impl() { stop.store(true); worker.join(); }
++    ~Impl() { stop.store(true); wake.notify(); worker.join(); }
+     void run() noexcept {
+         sd_bus *bus = nullptr;
+         bool active = false, warned = false;
+-        std::int64_t last_report = 0, retry = 0;
++        std::uint64_t next_report = 0, retry = 0;
++        bool retrying = false;
++        auto disconnect = [&] {
++            bus = sd_bus_close_unref(bus);
++            active = false;
++            retrying = false;
++            next_report = 0;
++            retry = now_usec() + 1000000;
++        };
+         while (!stop.load()) {
+-            const auto now = now_usec(), last = touched.load(std::memory_order_relaxed);
+-            const bool recent = last && now - last < 800000;
++            const auto now = now_usec();
++            auto last = touched.load();
++            if (last && now >= last + idle_usec) {
++                // Never clear a newer frame. After a successful transition
++                // the next frame will wake us even if it precedes poll().
++                if (!touched.compare_exchange_strong(last, 0)) continue;
++                last = 0;
++                // A failed attempt can outlive its frame on a stalled bus.
++                // The next burst always gets its own first report and retry.
++                retrying = false;
++                next_report = 0;
++            }
++            const bool recent = last != 0;
+             if (!bus && recent && now >= retry) {
+                 if (sd_bus_open_user(&bus) < 0) {
+                     bus = nullptr;
+@@ -47,8 +120,8 @@
+                     if (result <= 0) break;
+                 }
+                 if (result < 0) {
+-                    sd_bus_close_unref(bus); bus = nullptr; active = false; retry = now + 1000000;
+-                } else if ((recent && now - last_report >= 500000) || (!recent && active)) {
++                    disconnect();
++                } else if (recent ? now >= next_report : active) {
+                     sd_bus_message *message = nullptr;
+                     result = sd_bus_message_new_method_call(bus, &message, uke::video::name,
+                         uke::video::path, uke::video::name, "Report");
+@@ -56,11 +129,21 @@
+                     if (result >= 0) result = sd_bus_message_set_expect_reply(message, 0);
+                     if (result >= 0) result = sd_bus_send(bus, message, nullptr);
+                     sd_bus_message_unref(message);
+-                    if (result >= 0) { active = recent; last_report = now; }
++                    if (result >= 0) {
++                        active = recent;
++                        retrying = false;
++                        next_report = recent ? now + renew_usec : 0;
++                    } else if (recent && !retrying) {
++                        // One retry within this burst, even for a single frame.
++                        retrying = true;
++                        next_report = now + 100000;
++                    } else {
++                        disconnect();
++                    }
+                 }
+             }
+-            // No D-Bus call or wait runs on the decoder's submission/completion path.
+-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
++            const auto due = recent ? std::min(last + idle_usec, bus ? next_report : retry) : UINT64_MAX;
++            if (!wake.wait(bus, due)) disconnect();
+         }
+         // Connection loss immediately retires this context's server-side activity.
+         sd_bus_close_unref(bus);
+@@ -68,5 +151,8 @@
+ };
+ VideoActivity::VideoActivity(unsigned width, unsigned height) : impl_(new Impl(width, height)) {}
+ VideoActivity::~VideoActivity() = default;
+-void VideoActivity::touch() noexcept { impl_->touched.store(now_usec(), std::memory_order_relaxed); }
++void VideoActivity::touch() noexcept {
++    // No bus work or blocking synchronization on the decoder path.
++    if (!impl_->touched.exchange(now_usec())) impl_->wake.notify();
++}
+ }
