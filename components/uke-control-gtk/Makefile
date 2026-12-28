@@ -7,7 +7,7 @@ version := $(shell awk '/^Version:/ {print $$2; exit}' $(package).spec)
 outdir ?= $(CURDIR)/build/srpm
 TARGET_ARCH ?= aarch64
 CONTROL_SOURCE ?= $(CURDIR)/../uke-control
-SOURCE_DATE_EPOCH ?= 1798329600
+SOURCE_DATE_EPOCH ?= 1798416000
 source_tar = tar --sort=name --mtime=@$(SOURCE_DATE_EPOCH) --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w'
 CARGO_TARGET_DIR ?= $(CURDIR)/build/cargo
 export CARGO_TARGET_DIR
@@ -20,7 +20,7 @@ prepare: validate
 	bash src/client-source "$(CONTROL_SOURCE)" ui
 check: prepare
 	cargo test --manifest-path native/Cargo.toml
-	cargo test --manifest-path ui/ukectl/Cargo.toml --lib tui::process
+	cargo test --manifest-path ui/ukectl/Cargo.toml --lib
 	cargo test --manifest-path ui/Cargo.toml
 validate:
 	test -s LICENSE -a -s ui/src/main.rs -a -s native/src/lib.rs
