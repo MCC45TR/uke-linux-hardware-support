@@ -1,11 +1,13 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -Eeuo pipefail -c
 .ONESHELL:
-.PHONY: validate test-native native-guis check-guis
+.PHONY: validate test-device-health test-native native-guis check-guis
 components := uke-core-meta uke-desktop-metas uke-desktop-packaging uke-orangefox-packaging uke-boot uke-camera uke-desktop-integration uke-hardware-provenance uke-platform-runtime uke-sensors plasma-uke-kcm xiaomi-uke-firmware uke-control
-validate:
+validate: test-device-health
 	jq -e '.schema_version==1 and (.imports|length==12) and all(.imports[]; .imported_commit|test("^[a-f0-9]{40}$$"))' manifests/source-imports.json >/dev/null
 	for component in $(components); do $(MAKE) -C "components/$$component" validate; done
+test-device-health:
+	bash tests/device-health/test.sh
 test-native:
 	$(MAKE) -C components/uke-control-qt test-applet-load
 	bash components/uke-orangefox-packaging/tests/release-contract.sh
