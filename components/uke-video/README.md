@@ -30,6 +30,10 @@ queue needs those slots, export is unavailable or copy mode is requested.
 Tightly pitched NV12 inputs with different chroma offsets transfer only
 the visible rows in each plane.
 
+Patch 0021 extends direct VP9 capture to smaller 8-bit pictures, such as
+1280×720, 1920×1080 and 2560×1440, when the surface and Iris layouts
+match exactly. It is not part of a Core Meta release yet.
+
 ### Google Chrome stable
 
 Core Meta includes an optional desktop launcher for SDR playback since 1.4.0.
