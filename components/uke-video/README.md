@@ -30,9 +30,9 @@ queue needs those slots, export is unavailable or copy mode is requested.
 Tightly pitched NV12 inputs with different chroma offsets transfer only
 the visible rows in each plane.
 
-Patch 0021 extends direct VP9 capture to smaller 8-bit pictures, such as
+Starting with Core Meta 1.16.0, patch 0022 extends direct VP9 capture to smaller 8-bit pictures, such as
 1280×720, 1920×1080 and 2560×1440, when the surface and Iris layouts
-match exactly. It is not part of a Core Meta release yet.
+match exactly. Other layouts use the copy path.
 
 ### Google Chrome stable
 

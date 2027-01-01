@@ -9,7 +9,7 @@ AVC and HEVC already use, instead of failing the session.
 Queue the compressed input before its CAPTURE buffer, after waiting for
 access to the target. Iris can then start on the picture earlier.
 
-Base: libva-v4l2 6d03c3f8 with Uke patches through 0020.
+Base: libva-v4l2 6d03c3f8 with Uke patches through 0021.
 License: MIT, matching the modified upstream files.
 
 --- a/src/decoder.cpp

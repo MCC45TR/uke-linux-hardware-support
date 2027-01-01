@@ -15,12 +15,14 @@
 
 using namespace irisva;
 namespace {
-constexpr unsigned w = 3840, h = 2160, rows = 2176, slot = 65536;
+constexpr unsigned h = 2160, slot = 65536;
+unsigned w = 3840, rows = 2176;
+bool input_first = false;
 constexpr unsigned out = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
 constexpr unsigned cap = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
 enum class Fault {
     None, Delay, Unreadable, Layout, Refused, Slots, Enqueue, Override, Private, Pitch,
-    Timestamp, Index, Fd, Used, Offset, Length, Error, Last, Input, Change, Submit
+    Timestamp, Index, Fd, Used, Offset, Length, Error, Last, Input, Change, Submit, LateCapture
 };
 struct Device {
     unsigned pitch = 0, bytes = 0, frames = 0, completed = 0, exported = 0;
@@ -172,9 +174,11 @@ extern "C" int __wrap_ioctl(int, unsigned long request, ...) {
             dev.source = true;
             dev.output = q.index;
         } else if (dev.dmabuf) {
+            if (input_first)
+                assert(dev.frames == dev.completed + 1);
             assert(!dev.queued && q.memory == V4L2_MEMORY_DMABUF && p.length == dev.bytes);
             assert(dev.expected < 0 || p.m.fd == dev.expected);
-            if (fault == Fault::Enqueue)
+            if (fault == Fault::Enqueue || (fault == Fault::LateCapture && dev.completed))
                 return fail(EINVAL);
             dev.destination = p.m.fd;
             dev.queued = true;
@@ -241,7 +245,7 @@ static std::shared_ptr<Surface> make_surface(unsigned height, bool ten, Fault mo
 static void exercise(VAProfile profile, unsigned height, Fault fault, unsigned count = 1) {
     const bool ten = is_10bit(profile), vp9 = is_vp9(profile);
     dev = {};
-    dev.pitch = ten ? 7680 : 3840;
+    dev.pitch = ten ? w * 2 : w;
     dev.bytes = dev.pitch * rows * 3 / 2;
     dev.fault = fault;
     const bool normal = fault == Fault::None;
@@ -291,7 +295,7 @@ static void exercise(VAProfile profile, unsigned height, Fault fault, unsigned c
 static void mixed(VAProfile profile, unsigned height) {
     const bool ten = is_10bit(profile);
     dev = {};
-    dev.pitch = ten ? 7680 : 3840;
+    dev.pitch = ten ? w * 2 : w;
     dev.bytes = dev.pitch * rows * 3 / 2;
     const int fd = backing(4 * slot);
     const std::vector<uint8_t> data{0, 0, 1, 0x65};
@@ -330,12 +334,15 @@ static void mixed(VAProfile profile, unsigned height) {
         verify(*unbacked, 3);
         verify(*exact, 4);
         assert(exact->memory == first && dev.copies == 1 && dev.temporary == 2);
-        assert(dev.completed == 4 && dev.exported == 0 && dev.touches == 4);
+        assert(dev.completed == 4 && dev.exported == 0 && dev.touches == (is_vp9(profile) ? 0u : 4u));
         decoder.finish();
     }
     assert(dev.starts == 2 && dev.stops == 2 && !close(fd));
 }
-int main() {
+int main(int argc, char **argv) {
+    // Older Core Meta recipes run the original UHD suite without arguments.
+    input_first = argc == 2 && std::string(argv[1]) == "--vp9-direct";
+    assert(argc == 1 || input_first);
     assert(!unsetenv("IRIS_VAAPI_DUMP"));
     for (auto p : {VAProfileVP9Profile0, VAProfileVP9Profile2, VAProfileH264ConstrainedBaseline,
                    VAProfileH264Main, VAProfileH264High, VAProfileHEVCMain, VAProfileHEVCMain10})
@@ -349,5 +356,18 @@ int main() {
         exercise(VAProfileH264High, h, f, f == Fault::Submit || f == Fault::Change ? 2 : 1);
     mixed(VAProfileH264High, h);
     mixed(VAProfileHEVCMain10, rows);
+    if (input_first) {
+        struct Size { unsigned width, height, padded; };
+        for (auto size : {Size{1280, 720, 736}, Size{1920, 1080, 1088}, Size{2560, 1440, 1440}}) {
+            w = size.width;
+            rows = size.padded;
+            exercise(VAProfileVP9Profile0, size.height, Fault::None, 480);
+            mixed(VAProfileVP9Profile0, size.height);
+            exercise(VAProfileVP9Profile0, size.height, Fault::LateCapture, 2);
+            for (auto fault : {Fault::Pitch, Fault::Layout, Fault::Override, Fault::Enqueue})
+                exercise(VAProfileVP9Profile0, size.height, fault);
+        }
+        puts("VP9 direct capture, mixed pools and fallback passed at 720p, 1080p and 1440p");
+    }
     puts("Direct 4K CAPTURE, exact ownership, fallback, power notifications and failures passed");
 }

@@ -1,0 +1,74 @@
+--- a/uke-core-meta.spec
++++ b/uke-core-meta.spec
+@@ -1,6 +1,6 @@
+ %global debug_package %{nil}
+ Name: uke-core-meta
+-Version: 1.15.8
++Version: 1.16.0
+ Release: 1%{?dist}
+ License: MIT AND GPL-2.0-or-later
+ 
+@@ -149,6 +149,8 @@
+ Source57: common.hpp
+ Source58: 60-uke-adreno732.conf
+ Source59: test-adreno-session.sh
++Source60: 0022-vp9-direct-below-uhd.patch
++Source61: iris-vp9.cpp
+ BuildRequires: pkgconfig(Qt6Gui) kf6-kimageformats f45-backgrounds-base
+ BuildRequires: kf6-kconfig
+ Requires: dnf5 jq mtools android-tools rpm gawk
+@@ -228,7 +230,7 @@
+ Obsoletes: uke-material-decoration <= 20261006.094154-8.fc46
+ Obsoletes: material-decoration < 20261006.094154-7.fc46
+ Conflicts: material-decoration
+-Version: 1.15.8
++Version: 1.16.0
+ Release: 1%{?dist}
+ Provides: kde-plasma-uke-meta = 1.0.0-23
+ Obsoletes: kde-plasma-uke-meta < 1.0.0-23
+@@ -346,7 +348,7 @@
+ Fedora Plasma Mobile session with Uke input and camera defaults.
+ 
+ %package -n uke-gnome-meta
+-Version: 1.15.8
++Version: 1.16.0
+ Release: 1%{?dist}
+ Summary: Original Fedora GNOME applications and native Uke Control
+ License: MIT
+@@ -382,6 +384,7 @@
+ patch --batch --forward --fuzz=0 -p1 --no-backup-if-mismatch -d video-source/driver < %{SOURCE51}
+ patch --batch --forward --fuzz=0 -p1 --no-backup-if-mismatch -d video-source/driver < %{SOURCE53}
+ patch --batch --forward --fuzz=0 -p1 --no-backup-if-mismatch -d video-source/driver < %{SOURCE55}
++patch --batch --forward --fuzz=0 -p1 --no-backup-if-mismatch -d video-source/driver < %{SOURCE60}
+ install -m644 %{SOURCE18} video-source/driver/src/
+ install -m644 %{SOURCE13} video-source/uke-video-integration-1.0.0/inputs/uke-vaapi-v4l2/decode-error-contract.sh
+ 
+@@ -565,6 +568,8 @@
+     timeout 90s ./encoder-input-test
+     g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc %{SOURCE11} -o iris-direct-test
+     ./iris-direct-test
++    g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc %{SOURCE61} -o iris-vp9-test
++    ./iris-vp9-test
+     g++ -std=c++17 -O2 -Wall -Wextra -Werror $(pkg-config --cflags libva) -Isrc src/vp9.cpp %{SOURCE14} -o vp9-slice-test
+     ./vp9-slice-test
+     g++ -std=c++17 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -pthread \
+@@ -574,7 +579,7 @@
+     g++ -std=c++17 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -pthread \
+         $(pkg-config --cflags libva libdrm) -Isrc %{SOURCE50} src/decoder.cpp \
+         src/surface-copy.cpp src/cpu-copy.cpp -Wl,--gc-sections,--wrap=ioctl -o iris-capture-test
+-    timeout 90s ./iris-capture-test
++    timeout 90s ./iris-capture-test --vp9-direct
+ )
+ xmllint --nonet --noout %{buildroot}/usr/lib/firewalld/policies/uke-kdeconnect.xml
+ sha256sum -c --strict SOURCE-SHA256SUMS
+@@ -755,6 +760,10 @@
+ %files -n uke-kde-mobile-meta
+ 
+ %changelog
++* Fri Jan 01 2027 Uke contributors - 1.16.0-1
++- Extend direct VP9 capture to matching NV12 layouts below UHD.
++- Check input ordering, mixed surfaces and capture failures.
++
+ * Wed Dec 30 2026 Uke contributors - 1.15.8-1
+ - Match the Adreno 732 TP UBWC hint between desktop and Flatpak graphics drivers.
+ 

@@ -134,3 +134,10 @@ make video-activity-srpm BASE_SRPM=/path/to/uke-core-meta-1.15.3-1.fc46.src.rpm 
 The VA driver stops polling after playback pauses. The build checks
 pause, resume and retry behavior on a private session bus. The video
 service and its power policy keep their existing interfaces.
+
+### Core Meta 1.16.0
+
+Run `prepare-vp9-direct.sh SIGNED_1.15.8_SRPM OUTPUT_DIR [RPM_DB]` with
+the signed source from Dev build 11622226. The recipe applies 0022 after
+the VA format fixes in 0021. It runs the VP9 layout tests and enables
+`--vp9-direct` in the capture fixture. Earlier recipes keep the UHD suite.
