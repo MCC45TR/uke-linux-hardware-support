@@ -6,6 +6,7 @@
       "date": "2026-12-24",
       "summary": "POCO Pad X1 camera capture, video playback, DisplayPort audio and power profiles",
       "changes": [
+        "Automatic white balance now adjusts the built-in screen gradually as ambient light changes between white and warm tones.",
         "Capture packed RAW10 through V4L2 at 4208 × 3120 on the rear camera and 3280 × 2460 on the front camera.",
         "Use libcamera to capture processed frames at 4200 × 3120 on the rear camera and 3272 × 2460 on the front camera.",
         "Pass H.264 frames from the Iris hardware decoder to Adreno graphics through DMA-BUF.",
