@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "iris-direct.hpp"
+#include <iris-direct.hpp>
 #include <cassert>
 using namespace irisva;
 struct Picture {

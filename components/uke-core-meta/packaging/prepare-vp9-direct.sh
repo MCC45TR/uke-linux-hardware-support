@@ -18,7 +18,7 @@ cd "$top/SOURCES"
 rpm2cpio "$base" | cpio -idm --quiet --no-absolute-filenames --no-preserve-owner
 mv uke-core-meta.spec ../SPECS/
 video=$here/../../uke-video
-install -m644 "$video/patches/0022-vp9-direct-below-uhd.patch" "$video/tests/iris-vp9.cpp" "$video/tests/iris-capture.cpp" .
+install -m644 "$video/patches/0022-vp9-direct-below-uhd.patch" "$video/tests/iris-direct.cpp" "$video/tests/iris-vp9.cpp" "$video/tests/iris-capture.cpp" .
 cd ../SPECS
 spec=uke-core-meta.spec
 patch --batch --forward --fuzz=0 -p1 < "$here/vp9-direct.patch"

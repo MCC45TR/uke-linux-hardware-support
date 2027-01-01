@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-#include "iris-direct.hpp"
+#include <iris-direct.hpp>
 #include <cassert>
 #include <utility>
 using namespace irisva;
