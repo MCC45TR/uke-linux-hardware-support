@@ -141,3 +141,11 @@ Run `prepare-vp9-direct.sh SIGNED_1.15.8_SRPM OUTPUT_DIR [RPM_DB]` with
 the signed source from Dev build 11622226. The recipe applies 0022 after
 the VA format fixes in 0021. It runs the VP9 layout tests and enables
 `--vp9-direct` in the capture fixture. Earlier recipes keep the UHD suite.
+
+### Core Meta 1.17.0
+
+Run `prepare-ordered-nv12.sh SIGNED_1.16.0_SRPM OUTPUT_DIR [RPM_DB]` with
+the signed source from Dev build 11643126. Patch 0023 reuses the NV12
+layout checks from 0022 for ordered AVC and HEVC. The capture test runs
+with `--ordered-direct` to cover both VP9 and H.26x, including fallback
+when either display delay control cannot confirm decode order.

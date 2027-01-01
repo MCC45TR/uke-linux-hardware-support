@@ -34,6 +34,10 @@ Starting with Core Meta 1.16.0, patch 0022 extends direct VP9 capture to smaller
 1280×720, 1920×1080 and 2560×1440, when the surface and Iris layouts
 match exactly. Other layouts use the copy path.
 
+Core Meta 1.17.0 also supports direct capture below UHD for 8-bit AVC
+and HEVC Main. The driver requires a matching NV12 surface and confirmed
+zero display delay. Streams with unconfirmed ordering retain the copy path.
+
 ### Google Chrome stable
 
 Core Meta includes an optional desktop launcher for SDR playback since 1.4.0.

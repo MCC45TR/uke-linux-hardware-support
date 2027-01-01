@@ -281,7 +281,7 @@ static void exercise(VAProfile profile, unsigned height, Fault fault, unsigned c
         assert(rejected == broken);
         if (normal) {
             assert(dev.dmabuf && dev.completed == count && !dev.exported && !dev.copies);
-            assert(!dev.temporary && dev.touches == (vp9 ? 0 : count));
+            assert(!dev.temporary && dev.touches == (vp9 || w < 3840 ? 0u : count));
             assert(dev.queries == (vp9 ? 0u : 2u));
         } else if (!broken) {
             assert(!dev.dmabuf && dev.exported == 32 && dev.copies == unsigned(copied));
@@ -334,14 +334,15 @@ static void mixed(VAProfile profile, unsigned height) {
         verify(*unbacked, 3);
         verify(*exact, 4);
         assert(exact->memory == first && dev.copies == 1 && dev.temporary == 2);
-        assert(dev.completed == 4 && dev.exported == 0 && dev.touches == (is_vp9(profile) ? 0u : 4u));
+        assert(dev.completed == 4 && dev.exported == 0 && dev.touches == (is_vp9(profile) || w < 3840 ? 0u : 4u));
         decoder.finish();
     }
     assert(dev.starts == 2 && dev.stops == 2 && !close(fd));
 }
 int main(int argc, char **argv) {
     // Older Core Meta recipes run the original UHD suite without arguments.
-    input_first = argc == 2 && std::string(argv[1]) == "--vp9-direct";
+    const bool ordered = argc == 2 && std::string(argv[1]) == "--ordered-direct";
+    input_first = ordered || (argc == 2 && std::string(argv[1]) == "--vp9-direct");
     assert(argc == 1 || input_first);
     assert(!unsetenv("IRIS_VAAPI_DUMP"));
     for (auto p : {VAProfileVP9Profile0, VAProfileVP9Profile2, VAProfileH264ConstrainedBaseline,
@@ -366,8 +367,21 @@ int main(int argc, char **argv) {
             exercise(VAProfileVP9Profile0, size.height, Fault::LateCapture, 2);
             for (auto fault : {Fault::Pitch, Fault::Layout, Fault::Override, Fault::Enqueue})
                 exercise(VAProfileVP9Profile0, size.height, fault);
+            if (ordered) {
+                for (auto profile : {VAProfileH264ConstrainedBaseline, VAProfileH264Main,
+                                     VAProfileH264High, VAProfileHEVCMain}) {
+                    exercise(profile, size.height, Fault::None, 480);
+                    mixed(profile, size.height);
+                    for (auto fault : {Fault::Delay, Fault::Unreadable, Fault::Pitch, Fault::Layout,
+                                       Fault::Override, Fault::Enqueue, Fault::Timestamp})
+                        exercise(profile, size.height, fault);
+                    exercise(profile, size.height, Fault::LateCapture, 2);
+                }
+            }
         }
         puts("VP9 direct capture, mixed pools and fallback passed at 720p, 1080p and 1440p");
+        if (ordered)
+            puts("Ordered AVC and HEVC capture and reorder fallback passed below UHD");
     }
     puts("Direct 4K CAPTURE, exact ownership, fallback, power notifications and failures passed");
 }

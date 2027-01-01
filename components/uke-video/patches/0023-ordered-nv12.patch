@@ -1,0 +1,20 @@
+Subject: [PATCH] Allow ordered 8-bit AVC and HEVC capture below UHD
+
+Reuse the existing layout, ownership and decode-order control checks.
+Keep HEVC coded-height and P010 eligibility unchanged.
+
+Base: libva-v4l2 6d03c3f8 with Uke patches through 0022.
+License: MIT
+
+--- a/src/decoder.cpp
++++ b/src/decoder.cpp
+@@ -110,6 +110,9 @@
+     }
+     const bool avc = profile == VAProfileH264ConstrainedBaseline ||
+                      profile == VAProfileH264Main || profile == VAProfileH264High;
++    if ((avc || profile == VAProfileHEVCMain) && rt_format == VA_RT_FORMAT_YUV420 &&
++        fourcc_ == VA_FOURCC_NV12)
++        uhd_ = DirectLayout::nv12(width, height);
+     if (width == DirectLayout::width && (is_hevc(profile) || (avc && height == DirectLayout::height))) {
+         const bool ten = profile == VAProfileHEVCMain10;
+         if (rt_format == (ten ? VA_RT_FORMAT_YUV420_10 : VA_RT_FORMAT_YUV420))
