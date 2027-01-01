@@ -1,0 +1,28 @@
+Subject: [PATCH] freedreno/fdl: give both linear NV12 planes the same pitch
+
+Linear images are aligned to 64 pixels, or 64 bytes for luma and 128
+bytes for interleaved chroma. At widths such as 960 the chroma pitch is
+then larger than the luma pitch. Chrome rejects such a buffer and Iris
+expects one pitch aligned to 128 bytes. Align luma like chroma, as the
+tiled layouts already do. Imports keep the pitch they specify.
+
+--- a/src/freedreno/fdl/fd6_layout.c
++++ b/src/freedreno/fdl/fd6_layout.c
+@@ -278,8 +278,16 @@ fdl6_layout_image(struct fdl_layout *layout, const struct fd_dev_info *info,
+          /* when possible, use a bit more alignment than necessary
+           * presumably this is better for performance?
+           */
+-         if (!explicit_layout)
++         if (!explicit_layout) {
+             layout->pitchalign = fdl_cpp_shift(layout);
++
++            /* Interleaved chroma has twice the luma cpp. Align luma the same
++             * way, as for tiled, so that both planes get the same pitch.
++             * Video hardware and dma-buf consumers expect that.
++             */
++            if (!params->plane && util_format_get_num_planes(params->format) == 2)
++               layout->pitchalign++;
++         }
+       } else {
+          /* 3 component formats have pitch aligned as their counterpart
+           * 4 component formats

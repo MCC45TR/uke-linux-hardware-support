@@ -49,6 +49,13 @@ The combined build checks the FD732 NV12 external sampler requirement
 alongside the P030 color checks. Keep the matching signed runtime and
 libclc22 available until the replacement passes the same device tests.
 
+[nv12-pitch.patch](patches/combined/nv12-pitch.patch) gives both planes of a
+new linear NV12 image the same pitch. Mesa 26.3.3 aligns luma to 64 bytes and
+chroma to 128, so 960x540 had pitches of 960 and 1024. Chrome rejects such
+buffers, which stopped hardware encoding at widths that are odd multiples of
+64. On a Xiaomi Pad 7, widths of 576, 704, 832, 960, 1088, 1216, 1344 and 1600
+pixels encode with the patch. Other widths keep their layout.
+
 Run `bash tests/tp10-nir.sh --source-only` to compare the P030 patch with
 the signed color model. The package check repeats the comparison against
 the patched Mesa source. It sweeps each Y, Cb and Cr axis independently at
