@@ -128,6 +128,14 @@ fn stock_mdts(fat: &Fat<'_>) -> io::Result<(StockCohort, [Vec<u8>; 2])> {
     Ok((cohort, [main, dtb]))
 }
 
+/// Reports whether the stock CDSP metadata pair belongs to an admitted cohort.
+/// Other stock builds are left unprovisioned rather than refused.
+pub(super) fn stock_cohort_admitted(fat: &Fat<'_>) -> io::Result<bool> {
+    let main = fat.image_file("CDSP.MDT", MAXIMUM_MDT)?;
+    let dtb = fat.image_file("CDSP_DTB.MDT", MAXIMUM_MDT)?;
+    Ok(StockCohort::from_mdt(&digest(&main)?, &digest(&dtb)?).is_ok())
+}
+
 pub(super) fn cdsp_family(fat: &Fat<'_>) -> io::Result<Family> {
     let (cohort, mdts) = stock_mdts(fat)?;
     let mut out = Family::new();
