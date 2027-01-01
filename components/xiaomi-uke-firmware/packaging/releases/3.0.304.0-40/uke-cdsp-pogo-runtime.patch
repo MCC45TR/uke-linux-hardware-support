@@ -1,0 +1,47 @@
+--- a/src/managed_firmware/entry.rs
++++ b/src/managed_firmware/entry.rs
+@@ -236,18 +236,19 @@
+ enum Policy { Strict, Boot, Service, Installed }
+ 
+ fn retry_profile(profile: &profiles::Profile) -> bool {
+-    profile.release == "7.4.0-42-senemos-development" && qualified_idle_source(profile)
++    matches!(profile.release.as_str(), "7.4.0-42-senemos-development" | "7.4.0-81-senemos-development")
++        && qualified_idle_source(profile)
+ }
+ 
+ #[test]
+-fn only_the_affected_reset_profile_may_retry_a_detached_bridge() {
+-    for revision in [41, 42, 43, 72, 73, 74, 75, 76, 77] {
++fn only_reviewed_reset_profiles_may_retry_a_detached_bridge() {
++    for revision in 1..=100 {
+         let mut profile = profiles::Profile {
+             revision,
+             source: "717f7d6c8fd26d3c066f936101b8c2011391cbf2".into(),
+             release: format!("7.4.0-{revision}-senemos-development"),
+         };
+-        assert_eq!(retry_profile(&profile), revision == 42);
++        assert_eq!(retry_profile(&profile), matches!(revision, 42 | 81));
+         profile.source = "0".repeat(40);
+         assert!(!retry_profile(&profile));
+     }
+--- a/src/managed_firmware/profiles.rs
++++ b/src/managed_firmware/profiles.rs
+@@ -99,7 +99,8 @@
+         "7.3.9-60-unstable" | "7.3.9-64-unstable" |
+         "7.4.0-42-senemos-development" | "7.4.0-73-senemos-development" |
+         "7.4.0-74-senemos-development" | "7.4.0-75-senemos-development" |
+-        "7.4.0-76-senemos-development" | "7.4.0-77-senemos-development" => "717f7d6c8fd26d3c066f936101b8c2011391cbf2",
++        "7.4.0-76-senemos-development" | "7.4.0-77-senemos-development" |
++        "7.4.0-81-senemos-development" => "717f7d6c8fd26d3c066f936101b8c2011391cbf2",
+         _ => return false,
+     };
+     profile.source == source
+@@ -251,7 +252,7 @@
+                     source: source.into(),
+                     revision,
+                 };
+-                let allowed = matches!(revision, 42 | 73 | 74 | 75 | 76 | 77) && suffix == "-senemos-development";
++                let allowed = matches!(revision, 42 | 73 | 74 | 75 | 76 | 77 | 81) && suffix == "-senemos-development";
+                 assert_eq!(qualified_idle_source(&profile), allowed, "{}", profile.release);
+                 profile.source = "0000000000000000000000000000000000000000".into();
+                 assert!(!qualified_idle_source(&profile), "{}", profile.release);

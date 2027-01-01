@@ -1,0 +1,33 @@
+--- a/uke-firmware-303040.spec
++++ b/uke-firmware-303040.spec
+@@ -8,7 +8,7 @@
+ Name: uke-firmware-303040
+ Obsoletes: uke-firmware <= 3.0.304.0-26.fc46
+ Version: 3.0.304.0
+-Release: 39%{?dist}
++Release: 40%{?dist}
+ Provides: uke-firmware = %{version}-%{release}
+ Provides: config(uke-firmware) = %{version}-%{release}
+ License: LicenseRef-Proprietary AND Apache-2.0 AND MIT AND CC0-1.0
+@@ -426,7 +426,9 @@
+     # A failed first boot binds the fallback driver in ExecStopPost.
+     # Retry only through that same unit, with its restoration hook intact.
+     unit=uke-managed-firmware.service
+-    if [ "$(uname -r)" = 7.4.0-42-senemos-development ] &&
++    release=$(uname -r) || exit 1
++    if { [ "$release" = 7.4.0-42-senemos-development ] ||
++         [ "$release" = 7.4.0-81-senemos-development ]; } &&
+        /usr/bin/systemctl is-failed --quiet "$unit"; then
+         (
+             set -eu
+@@ -463,6 +465,10 @@
+ fi
+ 
+ %changelog
++* Fri Jan 01 2027 Uke Linux Maintainers - 3.0.304.0-40
++- Support the reviewed Dev 81 source for idle firmware preparation.
++- Retry a failed first boot only through the managed service with a detached keyboard.
++
+ * Wed Dec 30 2026 Uke Linux Maintainers - 3.0.304.0-39
+ - Verify local and staged files in bounded chunks to reduce peak memory.
+ - Support idle firmware preparation on Senemos Dev 7.4.0 revision 77.
