@@ -38,6 +38,18 @@ Core Meta 1.17.0 also supports direct capture below UHD for 8-bit AVC
 and HEVC Main. The driver requires a matching NV12 surface and confirmed
 zero display delay. Streams with unconfirmed ordering retain the copy path.
 
+Patch 0024 applies bitrate and frame rate changes to the running encoder.
+Congestion control in calls and WebCodecs changes both between pictures,
+which previously ended the session. A frame rate that Iris refuses leaves
+the last accepted one in place and the bitrate is scaled to compensate.
+The patch also imports NV12 surfaces whose chroma plane is page aligned
+rather than a multiple of the pitch, as Mesa allocates 1920x1080.
+
+After a frame rate change, the bitrate is accurate only if the kernel
+forwards that change to the firmware while streaming. Older kernels keep
+the initial rate, so halving the frame rate also halves the bitrate. Run
+`tests/live-rate-contract.sh SOURCE_DIR` for the host checks.
+
 ### Google Chrome stable
 
 Core Meta includes an optional desktop launcher for SDR playback since 1.4.0.

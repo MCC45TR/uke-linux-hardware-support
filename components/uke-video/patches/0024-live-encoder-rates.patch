@@ -1,0 +1,352 @@
+Subject: [PATCH] Change encoder rates in place and import page-aligned chroma
+
+Live clients change the bitrate and frame rate between pictures. Apply
+both to the running session and keep the last accepted frame rate when
+Iris refuses a briefly measured one. Mesa page-aligns the NV12 chroma
+plane, so its offset need not be a multiple of the pitch.
+
+Base: libva-v4l2 6d03c3f8 with Uke patches through 0023.
+License: MIT
+
+--- a/src/backend.cpp
++++ b/src/backend.cpp
+@@ -473,8 +473,8 @@ static std::shared_ptr<Memory> import_prime(const VADRMPRIMESurfaceDescriptor &d
+     unsigned sample_bytes = p010 ? 2 : 1;
+     unsigned row_bytes = ((width + 1) & ~1u) * sample_bytes;
+     check(pitches[0] >= row_bytes && pitches[0] == pitches[1] && pitches[0] % sample_bytes == 0 &&
+-              offsets[0] % sample_bytes == 0 && offsets[1] >= offsets[0] &&
+-              (offsets[1] - offsets[0]) % pitches[0] == 0 &&
++              offsets[0] % sample_bytes == 0 && offsets[1] % sample_bytes == 0 &&
++              offsets[1] >= offsets[0] &&
+               (offsets[1] - offsets[0]) / pitches[0] >= height &&
+               uint64_t(offsets[1]) + uint64_t((height + 1) / 2 - 1) * pitches[1] + row_bytes <=
+                   desc.objects[0].size,
+@@ -493,6 +493,7 @@ static std::shared_ptr<Memory> import_prime(const VADRMPRIMESurfaceDescriptor &d
+     m->height = height;
+     m->stride = pitches[0];
+     m->storage_height = (offsets[1] - offsets[0]) / pitches[0];
++    m->chroma_padding = (offsets[1] - offsets[0]) % pitches[0];
+     m->data_offset = offsets[0];
+     m->origin = MemoryOrigin::Imported;
+     return m;
+@@ -942,7 +943,7 @@ API(
+     result.format = image_format(m->fourcc); result.width = s->width; result.height = s->height;
+     result.data_size = m->size; result.num_planes = 2;
+     result.pitches[0] = result.pitches[1] = m->stride; result.offsets[0] = m->data_offset;
+-    result.offsets[1] = m->data_offset + m->stride * m->storage_height;
++    result.offsets[1] = m->chroma_offset();
+     auto b = std::make_shared<Buffer>(); b->type = VAImageBufferType;
+     b->element_size = result.data_size; b->elements = 1; b->parent = s; b->memory = m;
+     ++s->derived_images; d.buffers[result.buf] = b;
+@@ -977,8 +978,8 @@ API(
+                     source.data + image.offsets[0] + (sy + row) * image.pitches[0] + sx * bytes,
+                     sw *bytes);
+     for (unsigned row = 0; row < sh / 2; ++row) {
+-        auto uv = destination.data + m->data_offset +
+-                  (m->storage_height + dy / 2 + row) * m->stride + dx * bytes;
++        auto uv = destination.data + m->chroma_offset() + (dy / 2 + row) * m->stride +
++                  dx * bytes;
+         if (image.format.fourcc == VA_FOURCC_I420) {
+             for (unsigned col = 0; col < sw / 2; ++col) {
+                 uv[2 * col] =
+@@ -1067,7 +1068,7 @@ API(
+     for (unsigned row = 0; row < h; ++row)
+         std::memcpy(destination.data + image.offsets[0] + row * image.pitches[0],
+                     base + (y + row) * m->stride + x * bytes_per_sample, w *bytes_per_sample);
+-    uint8_t *uv = base + m->stride * m->storage_height + (y / 2) * m->stride + x * bytes_per_sample;
++    uint8_t *uv = m->map() + m->chroma_offset() + (y / 2) * m->stride + x * bytes_per_sample;
+     for (unsigned row = 0; row < (h + 1) / 2; ++row) {
+         if (image.format.fourcc != VA_FOURCC_I420)
+             std::memcpy(destination.data + image.offsets[1] + row * image.pitches[1],
+@@ -1117,7 +1118,7 @@ API(
+         for (unsigned i = 0; i < 2; ++i) {
+             desc.layers[i].num_planes = 1;
+             desc.layers[i].pitch[0] = m->stride;
+-            desc.layers[i].offset[0] = m->data_offset + (i ? m->stride * m->storage_height : 0);
++            desc.layers[i].offset[0] = i ? m->chroma_offset() : m->data_offset;
+         }
+     } else {
+         desc.num_layers = 1;
+@@ -1125,7 +1126,7 @@ API(
+         desc.layers[0].num_planes = 2;
+         desc.layers[0].pitch[0] = desc.layers[0].pitch[1] = m->stride;
+         desc.layers[0].offset[0] = m->data_offset;
+-        desc.layers[0].offset[1] = m->data_offset + m->stride * m->storage_height;
++        desc.layers[0].offset[1] = m->chroma_offset();
+     } return VA_STATUS_SUCCESS;)
+ 
+ API(query_vpp_filters,
+--- a/src/decoder.cpp
++++ b/src/decoder.cpp
+@@ -234,7 +234,7 @@ bool Decoder::direct_target(const Surface &surface) const {
+     return surface.persistent_export && surface.width == width_ && surface.height == height_ &&
+            surface.fourcc == fourcc_ && m && m->fourcc == fourcc_ &&
+            (m->origin == MemoryOrigin::MsmWriteCombined || m->origin == MemoryOrigin::Imported) &&
+-           uhd_.target(*m);
++           !m->chroma_padding && uhd_.target(*m);
+ }
+ void Decoder::bind_direct(const Surface &surface, uint64_t token) {
+     check(!alternate_, "unfinished alternate capture");
+--- a/src/encoder.cpp
++++ b/src/encoder.cpp
+@@ -28,7 +28,7 @@ void checked(int fd, unsigned long command, void *arg, const char *name) {
+     if (call(fd, command, arg) < 0)
+         throw Error(VA_STATUS_ERROR_ENCODING_ERROR, std::string(name) + ": " + strerror(errno));
+ }
+-void set_bitrate(int fd, unsigned id, unsigned value) {
++void set_bitrate(int fd, unsigned id, uint64_t value, bool clamp = false) {
+     v4l2_queryctrl range{};
+     range.id = id;
+     checked(fd, VIDIOC_QUERYCTRL, &range, "query encoder bitrate range");
+@@ -36,6 +36,10 @@ void set_bitrate(int fd, unsigned id, unsigned value) {
+               !(range.flags & (V4L2_CTRL_FLAG_DISABLED | V4L2_CTRL_FLAG_READ_ONLY)) &&
+               range.minimum >= 0 && range.maximum >= range.minimum && range.step > 0,
+           "unavailable encoder bitrate control", VA_STATUS_ERROR_UNIMPLEMENTED);
++    if (clamp) {
++        value = std::clamp(value, uint64_t(range.minimum), uint64_t(range.maximum));
++        value -= (value - range.minimum) % range.step;
++    }
+     check(value >= unsigned(range.minimum) && value <= unsigned(range.maximum) &&
+               (value - range.minimum) % range.step == 0,
+           "requested bitrate exceeds the Iris control range", VA_STATUS_ERROR_INVALID_PARAMETER);
+@@ -450,6 +454,7 @@ struct Encoder::Impl {
+     uint64_t token = 0;
+     VASurfaceID last_reference = VA_INVALID_SURFACE;
+     EncodeSettings settings;
++    unsigned stream_fps_num, stream_fps_den;
+     VAProfile profile;
+     unsigned fourcc;
+     unsigned entropy;
+@@ -459,7 +464,8 @@ struct Encoder::Impl {
+     unsigned retained = 0;
+ 
+     Impl(unsigned w, unsigned h, VAProfile p, const EncodeSettings &s, unsigned cabac)
+-        : width(w), height(h), settings(s), profile(p),
++        : width(w), height(h), settings(s), stream_fps_num(s.fps_num), stream_fps_den(s.fps_den),
++          profile(p),
+           fourcc(is_10bit(p) ? VA_FOURCC_P010 : VA_FOURCC_NV12), entropy(cabac) {}
+     ~Impl() {
+         stop(VA_STATUS_ERROR_INVALID_CONTEXT);
+@@ -682,6 +688,61 @@ struct Encoder::Impl {
+         check(task->status == VA_STATUS_SUCCESS, "asynchronous encoding failed", task->status);
+         return true;
+     }
++    // Firmware budgets bits per picture from the last rate that Iris accepted.
++    // Scale when the client runs at a different one.
++    void set_scaled_bitrate(const EncodeSettings &s) {
++        auto scaled = [&](unsigned bitrate) {
++            return uint64_t(double(bitrate) * stream_fps_num * s.fps_den /
++                            (double(stream_fps_den) * s.fps_num));
++        };
++        set_bitrate(fd, V4L2_CID_MPEG_VIDEO_BITRATE, scaled(s.bitrate), true);
++        set_bitrate(fd, V4L2_CID_MPEG_VIDEO_BITRATE_PEAK, scaled(s.peak_bitrate), true);
++    }
++    // A live client can derive an absurd initial rate from its first timestamps.
++    // Start at one Iris accepts; rates up to 30 fps must still be admitted.
++    void start_frame_rate(const EncodeSettings &s) {
++        for (;;) {
++            try {
++                for (unsigned type : {CAPTURE, OUTPUT})
++                    set_frame_rate(fd, type, stream_fps_num, stream_fps_den);
++                break;
++            } catch (const Error &) {
++                if (s.rate_control == VA_RC_CQP || stream_fps_num / stream_fps_den <= 30)
++                    throw;
++                stream_fps_num = std::max(30u, stream_fps_num / stream_fps_den / 2);
++                stream_fps_den = 1;
++            }
++        }
++        if (stream_fps_num != s.fps_num || stream_fps_den != s.fps_den) {
++            trace("encoder frame rate %u/%u reduced to %u", s.fps_num, s.fps_den, stream_fps_num);
++            set_scaled_bitrate(s);
++        }
++    }
++    // Congestion control in live clients changes these between pictures.
++    void update_rate(const EncodeSettings &s) {
++        if (s.rate_control != VA_RC_CQP)
++            check(s.fps_num && s.fps_den, "invalid encoder frame rate",
++                  VA_STATUS_ERROR_INVALID_PARAMETER);
++        if (s.fps_num != settings.fps_num || s.fps_den != settings.fps_den)
++            try {
++                set_frame_rate(fd, CAPTURE, s.fps_num, s.fps_den);
++                stream_fps_num = s.fps_num;
++                stream_fps_den = s.fps_den;
++                set_frame_rate(fd, OUTPUT, s.fps_num, s.fps_den);
++            } catch (const Error &error) {
++                // Live clients report measured rates, which can briefly exceed
++                // the session limit. Iris keeps the last accepted rate.
++                trace("encoder kept its frame rate: %s", error.what());
++            }
++        if (s.rate_control != VA_RC_CQP)
++            set_scaled_bitrate(s);
++        settings.bitrate = s.bitrate;
++        settings.peak_bitrate = s.peak_bitrate;
++        settings.fps_num = s.fps_num;
++        settings.fps_den = s.fps_den;
++        trace("encoder rate bitrate=%u peak=%u fps=%u/%u", s.bitrate, s.peak_bitrate, s.fps_num,
++              s.fps_den);
++    }
+     void finish() {
+         while (!jobs.empty()) {
+             auto task = jobs.begin()->second->task;
+@@ -807,8 +868,7 @@ Encoder::Encoder(const std::string &device, unsigned width, unsigned height, VAP
+     e.control(s.hevc ? V4L2_CID_MPEG_VIDEO_HEVC_MIN_QP : V4L2_CID_MPEG_VIDEO_H264_MIN_QP, s.min_qp);
+     e.control(s.hevc ? V4L2_CID_MPEG_VIDEO_HEVC_MAX_QP : V4L2_CID_MPEG_VIDEO_H264_MAX_QP, s.max_qp);
+     e.configure_deblocking();
+-    for (unsigned type : {CAPTURE, OUTPUT})
+-        set_frame_rate(e.fd, type, s.fps_num, s.fps_den);
++    e.start_frame_rate(s);
+     // Iris sizes coded buffers differently when rate control is disabled.
+     // Refresh CAPTURE after controls, before allocating either queue.
+     fmt = {};
+@@ -902,8 +962,6 @@ std::shared_ptr<EncodeTask> Encoder::encode(const EncodeSettings &s, const Encod
+                      s.hevc_sequence.general_tier_flag == e.settings.hevc_sequence.general_tier_flag
+                : s.sequence.level_idc == e.settings.sequence.level_idc &&
+                      p.params.pic_fields.bits.entropy_coding_mode_flag == e.entropy) &&
+-              s.fps_num == e.settings.fps_num && s.fps_den == e.settings.fps_den &&
+-              s.bitrate == e.settings.bitrate && s.peak_bitrate == e.settings.peak_bitrate &&
+               s.min_qp == e.settings.min_qp && s.max_qp == e.settings.max_qp,
+           "changing encoder settings requires a new context", VA_STATUS_ERROR_UNIMPLEMENTED);
+     const bool idr =
+@@ -941,6 +999,11 @@ std::shared_ptr<EncodeTask> Encoder::encode(const EncodeSettings &s, const Encod
+               memory->height >= e.height,
+           "invalid encoder input surface", VA_STATUS_ERROR_INVALID_SURFACE);
+     check(!output.coded_mapped, "coded buffer is mapped", VA_STATUS_ERROR_SURFACE_BUSY);
++    const bool rate_changed = s.fps_num != e.settings.fps_num ||
++                              s.fps_den != e.settings.fps_den ||
++                              (s.rate_control != VA_RC_CQP &&
++                               (s.bitrate != e.settings.bitrate ||
++                                s.peak_bitrate != e.settings.peak_bitrate));
+     int qp = s.hevc ? int(p.hevc_params.pic_init_qp) + p.hevc_slices.front().slice_qp_delta
+                     : int(p.params.pic_init_qp) + p.slices.front().slice_qp_delta;
+     check(qp >= 1 && qp <= 51, "invalid encode picture QP", VA_STATUS_ERROR_INVALID_PARAMETER);
+@@ -949,8 +1012,9 @@ std::shared_ptr<EncodeTask> Encoder::encode(const EncodeSettings &s, const Encod
+           VA_STATUS_ERROR_SURFACE_BUSY);
+     try {
+         // Scalar V4L2 controls have no per-request association. Drain before a
+-        // QP change or forced IDR so they cannot affect an earlier queued frame.
+-        if ((s.rate_control == VA_RC_CQP && qp != e.current_qp) || (intra && e.token))
++        // rate or QP change or forced IDR so they cannot affect an earlier queued frame.
++        if (rate_changed || (s.rate_control == VA_RC_CQP && qp != e.current_qp) ||
++            (intra && e.token))
+             e.finish();
+         if (e.jobs.size() == e.input_count + e.capture.size()) {
+             auto task = e.jobs.begin()->second->task;
+@@ -977,7 +1041,7 @@ std::shared_ptr<EncodeTask> Encoder::encode(const EncodeSettings &s, const Encod
+             (memory->origin == MemoryOrigin::MsmCoherent || memory->origin == MemoryOrigin::Iris ||
+              memory->origin == MemoryOrigin::DmaHeap) &&
+             memory->stride == e.stride && memory->storage_height == e.storage_height &&
+-            !memory->data_offset && memory->size >= e.input_size;
++            !memory->data_offset && !memory->chroma_padding && memory->size >= e.input_size;
+         // Report the source before staging replaces it. Do not log any
+         // client descriptors, handles, addresses or frame contents.
+         if (debug() && !e.token)
+@@ -1021,6 +1085,8 @@ std::shared_ptr<EncodeTask> Encoder::encode(const EncodeSettings &s, const Encod
+               : e.import ? "staging"
+                          : "cpu-mmap",
+               unsigned(memory->origin));
++        if (rate_changed)
++            e.update_rate(s);
+         if (s.rate_control == VA_RC_CQP && qp != e.current_qp) {
+             e.control(s.hevc ? V4L2_CID_MPEG_VIDEO_HEVC_I_FRAME_QP
+                              : V4L2_CID_MPEG_VIDEO_H264_I_FRAME_QP,
+--- a/src/gpu-copy.cpp
++++ b/src/gpu-copy.cpp
+@@ -80,7 +80,7 @@ class GpuCopy {
+             // RGBA8 views transport four raw bytes per texel; no YUV conversion.
+             uint64_t row_bytes = uint64_t(p ? ((w + 1) & ~1u) : w) * bytes;
+             unsigned columns = (row_bytes + 3) / 4, rows = p ? (h + 1) / 2 : h;
+-            uint64_t offset = m->data_offset + (p ? uint64_t(m->stride) * m->storage_height : 0);
++            uint64_t offset = p ? m->chroma_offset() : m->data_offset;
+             check(uint64_t(columns) * 4 <= m->stride && offset <= INT_MAX &&
+                       offset + uint64_t(rows - 1) * m->stride + uint64_t(columns) * 4 <= m->size,
+                   "GPU copy packed plane exceeds buffer");
+--- a/src/internal.hpp
++++ b/src/internal.hpp
+@@ -58,7 +58,13 @@ struct Memory {
+     size_t size = 0;
+     unsigned index = 0, stride = 0, storage_height = 0, width = 0, height = 0;
+     unsigned data_offset = 0, fourcc = VA_FOURCC_NV12;
++    // Bytes between the last full luma row and chroma. Imported planes can be
++    // page aligned, which need not be a multiple of the pitch.
++    unsigned chroma_padding = 0;
+     bool queued = false;
++    size_t chroma_offset() const {
++        return data_offset + size_t(stride) * storage_height + chroma_padding;
++    }
+     ~Memory();
+     uint8_t *map();
+ };
+--- a/src/surface-copy.cpp
++++ b/src/surface-copy.cpp
+@@ -56,7 +56,7 @@ struct CpuAccess {
+     }
+ };
+ void validate(const Memory &m, unsigned width, unsigned height, unsigned bytes) {
+-    const uint64_t chroma_offset = uint64_t(m.data_offset) + uint64_t(m.stride) * m.storage_height;
++    const uint64_t chroma_offset = m.chroma_offset();
+     const uint64_t chroma_rows = (height + 1) / 2;
+     const uint64_t row_bytes = uint64_t((width + 1) & ~1u) * bytes;
+     check(width && height && width <= m.width && height <= m.height && height <= m.storage_height &&
+@@ -98,8 +98,7 @@ void fill_neutral_surface(Memory &memory, unsigned width, unsigned height) {
+     // range. P010 stores its ten significant bits in the high bits of a word.
+     const uint16_t gray = 512u << 6;
+     for (unsigned plane = 0; plane < 2; ++plane) {
+-        size_t offset =
+-            memory.data_offset + (plane ? size_t(memory.stride) * memory.storage_height : 0);
++        size_t offset = plane ? memory.chroma_offset() : memory.data_offset;
+         unsigned rows = plane ? (height + 1) / 2 : height;
+         unsigned samples = plane ? ((width + 1) & ~1u) : width;
+         for (unsigned row = 0; row < rows; ++row) {
+@@ -135,20 +134,16 @@ void copy_surface(Memory &destination, Memory &source, unsigned width, unsigned
+     CpuAccess write(destination, DMA_BUF_SYNC_WRITE);
+     if (p010) {
+         auto plane = [&](unsigned index, unsigned rows) {
+-            const size_t src_offset = source.data_offset +
+-                (index ? size_t(source.stride) * source.storage_height : 0);
+-            const size_t dst_offset = destination.data_offset +
+-                (index ? size_t(destination.stride) * destination.storage_height : 0);
++            const size_t src_offset = index ? source.chroma_offset() : source.data_offset;
++            const size_t dst_offset = index ? destination.chroma_offset() : destination.data_offset;
+             return P010Rows{dst + dst_offset, src + src_offset, destination.stride,
+                             source.stride, size_t(width) * 2, rows};
+         };
+         p010->copy(plane(0, height), plane(1, height / 2));
+     } else {
+         for (unsigned plane = 0; plane < 2; ++plane) {
+-            size_t src_offset =
+-                source.data_offset + (plane ? size_t(source.stride) * source.storage_height : 0);
+-            size_t dst_offset = destination.data_offset +
+-                                (plane ? size_t(destination.stride) * destination.storage_height : 0);
++            size_t src_offset = plane ? source.chroma_offset() : source.data_offset;
++            size_t dst_offset = plane ? destination.chroma_offset() : destination.data_offset;
+             unsigned rows = plane ? (height + 1) / 2 : height;
+             unsigned row_bytes = (plane ? ((width + 1) & ~1u) : width) * bytes;
+             // A tightly pitched imported NV12 surface can still put UV on
+--- a/src/vpp.cpp
++++ b/src/vpp.cpp
+@@ -193,9 +193,8 @@ void validate(const Memory &m, const Surface &s) {
+     check(m.fd >= 0 && m.fourcc == VA_FOURCC_NV12 && m.size <= INT_MAX && m.width >= s.width &&
+               m.height >= s.height && m.stride >= s.width && !(m.stride & 7) &&
+               !(m.data_offset & 15) && m.storage_height >= s.height &&
+-              !((uint64_t(m.stride) * m.storage_height) & 15) &&
+-              uint64_t(m.data_offset) + uint64_t(m.stride) * (m.storage_height + s.height / 2 - 1) +
+-                      s.width <=
++              !(m.chroma_offset() & 15) &&
++              m.chroma_offset() + uint64_t(m.stride) * (s.height / 2 - 1) + s.width <=
+                   m.size,
+           "unsupported FastCV DMA-BUF layout", VA_STATUS_ERROR_INVALID_SURFACE);
+ }
+@@ -253,10 +252,9 @@ void Vpp::scale(const VppPicture &picture, const std::shared_ptr<Surface> &targe
+     std::lock_guard<std::mutex> lock(fastcv_mutex);
+     auto r = picture.region;
+     auto *sy = src.map() + src.data_offset + size_t(r.y) * src.stride + r.x;
+-    auto *suv =
+-        src.map() + src.data_offset + size_t(src.storage_height + r.y / 2) * src.stride + r.x;
++    auto *suv = src.map() + src.chroma_offset() + size_t(r.y / 2) * src.stride + r.x;
+     auto *dy = dst.map() + dst.data_offset;
+-    auto *duv = dy + size_t(dst.storage_height) * dst.stride;
++    auto *duv = dst.map() + dst.chroma_offset();
+     check(!((reinterpret_cast<uintptr_t>(sy) | reinterpret_cast<uintptr_t>(suv) |
+              reinterpret_cast<uintptr_t>(dy) | reinterpret_cast<uintptr_t>(duv)) &
+             15),
