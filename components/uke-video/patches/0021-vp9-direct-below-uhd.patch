@@ -1,0 +1,144 @@
+Subject: [PATCH] Decode smaller VP9 pictures directly into client surfaces
+
+Extend direct capture from 3840x2160 to 8-bit VP9 sizes whose surface
+layout matches the negotiated Iris layout exactly: pitch, padded rows,
+chroma offset and allocation size. Others keep the copy path. If a later
+surface of the pool has another layout, use the alternate buffer which
+AVC and HEVC already use, instead of failing the session.
+
+Queue the compressed input before its CAPTURE buffer, after waiting for
+access to the target. Iris can then start on the picture earlier.
+
+Base: libva-v4l2 6d03c3f8 with Uke patches through 0020.
+License: MIT, matching the modified upstream files.
+
+--- a/src/decoder.cpp
++++ b/src/decoder.cpp
+@@ -98,6 +98,8 @@
+       fourcc_((is_10bit(profile) && (rt_format == VA_RT_FORMAT_YUV420_10)) ? VA_FOURCC_P010
+                                                                            : VA_FOURCC_NV12),
+       copier_(render_fd, CopyDefault::Cpu), profile_(profile) {
++    if (profile == VAProfileVP9Profile0 && fourcc_ == VA_FOURCC_NV12)
++        uhd_ = DirectLayout::nv12(width, height);
+     if (width == DirectLayout::width && height == DirectLayout::height) {
+         if (profile == VAProfileVP9Profile0 && rt_format == VA_RT_FORMAT_YUV420 &&
+             fourcc_ == VA_FOURCC_NV12)
+@@ -231,14 +233,14 @@
+            (m->origin == MemoryOrigin::MsmWriteCombined || m->origin == MemoryOrigin::Imported) &&
+            uhd_.target(*m);
+ }
+-bool Decoder::queue_direct(const Surface &surface, uint64_t token) {
++void Decoder::bind_direct(const Surface &surface, uint64_t token) {
+     check(!alternate_, "unfinished alternate capture");
+     if (!direct_target(surface)) {
+         // A mixed pool may change pitch or supply an unexported surface
+         // after STREAMON. vb2 cannot switch memory types mid-stream. Bind
+         // one independent target for this picture and keep its owner until
+         // DQBUF or STREAMOFF. Never redirect a client's existing pixmap.
+-        check(!is_vp9(profile_) && capture_on_ && surface.fourcc == fourcc_ &&
++        check(capture_on_ && surface.fourcc == fourcc_ &&
+                   surface.width == width_ && surface.height == height_ &&
+                   !surface.derived_images && !surface.mapped_images && !surface.acquired_handles &&
+                   (surface.persistent_export ? bool(surface.memory) : !surface.memory),
+@@ -248,6 +250,9 @@
+     const auto &m = alternate_ ? alternate_ : surface.memory;
+     wait_surface_access(*m, POLLOUT);
+     check(direct_.arm(m, token), "overlapping direct pictures");
++}
++bool Decoder::queue_direct(const Surface &surface) {
++    const auto &m = alternate_ ? alternate_ : surface.memory;
+     QueueBuffer q(CAPTURE, direct_.index());
+     q.buffer.memory = V4L2_MEMORY_DMABUF;
+     q.plane.length = m->size;
+@@ -286,7 +291,12 @@
+         req.count = count;
+         if (!call(fd_, VIDIOC_REQBUFS, &req)) {
+             const auto &[token, surface] = *pending_.begin();
+-            if (!direct_.start(req.count, minimum.value, uhd_) || !queue_direct(*surface, token)) {
++            bool queued = direct_.start(req.count, minimum.value, uhd_);
++            if (queued) {
++                bind_direct(*surface, token);
++                queued = queue_direct(*surface);
++            }
++            if (!queued) {
+                 // No successful capture QBUF yet. Unbind the import queue
+                 // before selecting the ordinary MMAP path for this session.
+                 req.count = 0;
+@@ -553,9 +563,14 @@
+     // Chrome may reuse the persistent pixmap without a further vaSyncSurface.
+     // Queue only its target. The mandatory persistent-export sync drains it.
+     try {
+-        if (direct_.active())
+-            check(pending_.empty() && queue_direct(*surface, token), "QBUF direct CAPTURE");
++        if (direct_.active()) {
++            check(pending_.empty(), "overlapping direct pictures");
++            bind_direct(*surface, token);
++        }
++        // Input first: Iris can start on the picture before its target arrives.
+         checked(fd_, VIDIOC_QBUF, &q.buffer, "QBUF OUTPUT");
++        if (direct_.active())
++            check(queue_direct(*surface), "QBUF direct CAPTURE");
+         ++next_token_;
+         slot->queued = true;
+         surface->pending = true;
+--- a/src/internal.hpp
++++ b/src/internal.hpp
+@@ -257,12 +257,13 @@
+     VAProfile profile_;
+     DirectLayout uhd_;
+     DirectSlots<Memory> direct_;
+-    // Only live while an H.26x client temporarily supplies another layout.
++    // Only live while a client temporarily supplies another layout.
+     std::shared_ptr<Memory> alternate_;
+     const char *codec_name() const;
+     bool ordered_capture() const;
+     bool direct_target(const Surface &surface) const;
+-    bool queue_direct(const Surface &surface, uint64_t token);
++    void bind_direct(const Surface &surface, uint64_t token);
++    bool queue_direct(const Surface &surface);
+     void shutdown_session();
+     void wait_direct();
+     void configure_capture();
+--- a/src/iris-direct.hpp
++++ b/src/iris-direct.hpp
+@@ -9,12 +9,21 @@
+ // Match the single linear plane negotiated with Iris, including the padded
+ // luma rows before UV. Never round an imported buffer up to the expected size.
+ class DirectLayout {
+-    unsigned pitch_ = 0, target_height_ = 0;
++    unsigned pitch_ = 0, target_height_ = 0, width_ = width, rows_ = rows;
+     constexpr DirectLayout(unsigned pitch, unsigned h) : pitch_(pitch), target_height_(h) {}
++    constexpr DirectLayout(unsigned w, unsigned h, unsigned r)
++        : pitch_(w), target_height_(h), width_(w), rows_(r) {}
+   public:
+     static constexpr unsigned width = 3840, height = 2160, rows = 2176;
+     constexpr DirectLayout() = default;
+     static constexpr DirectLayout nv12() { return DirectLayout(width, height); }
++    // Smaller 8-bit pictures qualify when the surface allocator and Iris agree
++    // on the pitch, the padded rows and a page-sized allocation.
++    static constexpr DirectLayout nv12(unsigned w, unsigned h) {
++        const unsigned r = (h + 31) & ~31u;
++        return w && h && w <= width && h <= height && !(w % 128) && !(w * r * 3 / 2 % 4096)
++                   ? DirectLayout(w, h, r) : DirectLayout{};
++    }
+     static constexpr DirectLayout p010() { return DirectLayout(width * 2, height); }
+     static constexpr DirectLayout h26x(unsigned h, bool ten) {
+         // Some clients allocate the full HEVC coding tree height. Never
+@@ -22,13 +31,13 @@
+         return h == height || h == rows ? DirectLayout(width * (ten ? 2 : 1), h) : DirectLayout{};
+     }
+     bool valid() const { return pitch_ != 0; }
+-    unsigned bytes() const { return pitch_ * rows * 3 / 2; }
++    unsigned bytes() const { return pitch_ * rows_ * 3 / 2; }
+     bool capture(unsigned w, unsigned h, unsigned stride, unsigned size) const {
+-        return valid() && w == width && h == rows && stride == pitch_ && size == bytes();
++        return valid() && w == width_ && h == rows_ && stride == pitch_ && size == bytes();
+     }
+     template<class M> bool target(const M &m) const {
+-        return valid() && m.fd >= 0 && !m.data_offset && m.width == width && m.height == target_height_ &&
+-               m.stride == pitch_ && m.storage_height == rows && m.size == bytes();
++        return valid() && m.fd >= 0 && !m.data_offset && m.width == width_ && m.height == target_height_ &&
++               m.stride == pitch_ && m.storage_height == rows_ && m.size == bytes();
+     }
+ };
+ 
